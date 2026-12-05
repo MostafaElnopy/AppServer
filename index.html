@@ -191,7 +191,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
   </div>
 </details>
 
-<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 6</div></div>
+<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 6.1</div></div>
 
 <div class="ov" id="ov"><div class="box"><p id="ovt"></p><button class="p" id="go" style="width:100%">ابدأ</button></div></div>
 <div class="ov" id="ovn"><div class="box"><p>اكتب اسم الملف</p><input id="fname" autocomplete="off"><div class="row"><button class="p" id="fok">حفظ</button><button id="fcancel">إلغاء</button></div></div></div>
@@ -548,7 +548,7 @@ $("tn").onclick=function(){setTab("n")};
 $("tj").onclick=function(){setTab("j")};
 
 /* ================= الكاميرا (مشتركة) ================= */
-var curStream=null,devs=[],devIdx=0,torchOn=false,det=null,timer=null,h5=null,started=false;
+var curStream=null,devs=[],devIdx=0,torchOn=false,det=null,timer=null,h5=null,started=false,noNative=false,h5cams=[],h5i=0;
 function camErr(e){
   var n=(e&&e.name)||"";
   if(n==="NotAllowedError"||n==="SecurityError")return "الكاميرا ممنوعة. اضغط على القفل 🔒 جنب الرابط ← الأذونات ← الكاميرا ← سماح، ثم أعد تحميل الصفحة.";
@@ -585,6 +585,26 @@ async function openCam(deviceId){
   if(!ok)show("الكاميرا فتحت بس مفيش صورة. اضغط 🔄 لتبديل الكاميرا.","bad");
   else show(DEF+(devs.length>1?" (لو الصورة سودا اضغط 🔄)":""),"");
 }
+/* قارئ الباركود الأصلي بتاع المتصفح موجود في أندرويد/ماك بس. على ويندوز بنستخدم مكتبة html5-qrcode بدله. */
+async function nativeOK(){
+  if(noNative||!("BarcodeDetector" in window))return false;
+  try{var f=await BarcodeDetector.getSupportedFormats();return !!(f&&f.length)}catch(e){return false}
+}
+async function startFallback(){
+  await lib("qr",function(){return window.Html5Qrcode});
+  $("v").style.display="none";$("reader").style.display="block";
+  h5=new Html5Qrcode("reader");
+  var cb=function(t){onScan(t)},cfg={fps:10};
+  try{await h5.start({facingMode:"environment"},cfg,cb,function(){})}
+  catch(e){                       // لابتوب/ويندوز: مفيش كاميرا خلفية، خد أول كاميرا متاحة
+    var cams=await Html5Qrcode.getCameras();
+    if(!cams||!cams.length)throw e;
+    h5cams=cams;h5i=0;
+    await h5.start(cams[0].id,cfg,cb,function(){});
+  }
+  if(h5cams.length<2){try{h5cams=await Html5Qrcode.getCameras()}catch(e){}}
+  show(DEF+(h5cams.length>1?" (لو الصورة سودا اضغط 🔄)":""),"");
+}
 async function startCam(){
   if(started||!licOK)return;started=true;
   show("جاري فتح الكاميرا…","");
@@ -592,7 +612,7 @@ async function startCam(){
     show("المتصفح مش بيدعم الكاميرا هنا. افتح الرابط من Chrome بـ https.","bad");started=false;return;
   }
   try{
-    if("BarcodeDetector" in window){
+    if(await nativeOK()){
       await openCam();
       if(!det){
         var fm=["code_128","code_39","code_93","ean_13","ean_8","itf","codabar","upc_a","upc_e","qr_code","data_matrix"];
@@ -604,21 +624,27 @@ async function startCam(){
         timer=setInterval(async function(){
           var v=$("v");
           if(busy||!curStream||v.readyState<2)return;busy=true;
-          try{var r=await det.detect(v);if(r.length)onScan(r[0].rawValue)}catch(e){}
+          try{var r=await det.detect(v);if(r.length)onScan(r[0].rawValue)}
+          catch(e){
+            if(e&&e.name==="NotSupportedError"){   // القارئ الأصلي مش شغال فعلاً: حوّل للمكتبة
+              noNative=true;clearInterval(timer);timer=null;det=null;stopStream();started=false;busy=false;startCam();return;
+            }
+          }
           busy=false;
         },200);
       }
-    }else{
-      await lib("qr",function(){return window.Html5Qrcode});
-      $("v").style.display="none";$("reader").style.display="block";
-      h5=new Html5Qrcode("reader");
-      await h5.start({facingMode:"environment"},{fps:10},function(t){onScan(t)},function(){});
-      show(DEF,"");
-    }
+    }else await startFallback();
     setTimeout(function(){needX().catch(function(){})},2500);   // تحميل مكتبات التصدير في الخلفية
   }catch(e){show(camErr(e),"bad");started=false}
 }
 $("swc").onclick=async function(){
+  if(h5){                          // مسار المكتبة (ويندوز): بدّل بين الكاميرات المتاحة
+    if(h5cams.length<2){show("مفيش كاميرا تانية للتبديل","bad");return}
+    h5i=(h5i+1)%h5cams.length;
+    try{await h5.stop()}catch(e){}
+    try{await h5.start(h5cams[h5i].id,{fps:10},function(t){onScan(t)},function(){})}catch(e){show(camErr(e),"bad")}
+    return;
+  }
   if(!curStream||devs.length<2){show("مفيش كاميرا تانية للتبديل","bad");return}
   devIdx=(devIdx+1)%devs.length;
   try{await openCam(devs[devIdx].deviceId)}catch(e){show(camErr(e),"bad")}
@@ -854,6 +880,8 @@ function logout(keepUser,msg){
   licOK=false;ready=false;sessGen++;SES=null;
   try{localStorage.removeItem("jn_session");if(!keepUser)localStorage.removeItem("jn_last_user")}catch(e){}
   stopStream();started=false;
+  try{if(h5){var hh=h5;h5=null;hh.stop().catch(function(){})}}catch(e){}
+  $("reader").style.display="none";$("v").style.display="block";
   $("ntb").innerHTML="";$("jtb").innerHTML="";$("ncnt").textContent="";$("jcnt").textContent="";
   $("ubar").hidden=true;$("brand").hidden=true;
   ["ov","ove","ovu","ovn","pv"].forEach(function(i){$(i).className="ov"});
