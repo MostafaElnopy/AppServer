@@ -802,7 +802,7 @@ eachQ(".bs",function(b){b.onclick=function(){
 
 /* ================= الدخول والمستخدمين (التحقق كله في Apps Script عن طريق iframe + postMessage، وJSONP احتياطي) ================= */
 /* >>> لو عملت Deployment جديد: غيّر الرابط اللي تحت لرابط /exec بتاعك <<< */
-var API="https://script.google.com/macros/s/AKfycby3EwURBDPrqV4yTGDEjS9pgs66uchUeWZZDCXn2LHWsOWvNwrsm05SMo1h4kblkdUq/exec";
+var API=window.JN_API||"https://script.google.com/macros/s/AKfycby3EwURBDPrqV4yTGDEjS9pgs66uchUeWZZDCXn2LHWsOWvNwrsm05SMo1h4kblkdUq/exec";
 var GRACE_DAYS=7,RECHECK_MS=12*3600*1000,licOK=false,lastChk=0,GEN="تواصل مع المسؤول",jpN=0,pendCode="";
 var DEV=lsGet("jn_dev");if(!DEV){DEV="d"+uid();lsSet("jn_dev",DEV)}
 function qs(params){return Object.keys(params).filter(function(k){return params[k]!==undefined&&params[k]!==null})
@@ -840,6 +840,20 @@ function viaJsonp(params,timeout){
     document.head.appendChild(s);
   });
 }
+/* (3) احتياطي تالت: fetch عادي (CORS) - بيشتغل لما المتصفح يمنع iframe أو script من جوجل */
+function viaFetch(params,timeout){
+  return new Promise(function(res,rej){
+    var done=false,ac=("AbortController" in window)?new AbortController():null;
+    var tm=setTimeout(function(){if(done)return;done=true;try{if(ac)ac.abort()}catch(e){}rej(new Error("fetch:timeout"))},timeout||12000);
+    function fail(m){if(done)return;done=true;clearTimeout(tm);rej(new Error(m))}
+    try{
+      fetch(API+"?"+qs(params),{method:"GET",credentials:"omit",cache:"no-store",redirect:"follow",signal:ac?ac.signal:undefined})
+        .then(function(r){return r.text()})
+        .then(function(t){var j;try{j=JSON.parse(t)}catch(e){return fail("fetch:bad")}if(done)return;done=true;clearTimeout(tm);res(j)})
+        .catch(function(){fail("fetch:net")});
+    }catch(e){fail("fetch:err")}
+  });
+}
 var READS={check_code:1,session:1,list_users:1,sync_info:1};
 /* بيجرّب الاتنين ومش بيعلّق: القراءات بتتجرّب بالتوازي (JSONP بعد 4 ثواني)، والتعديلات واحدة ورا التانية */
 function call(params){
@@ -850,12 +864,13 @@ function call(params){
     return new Promise(function(res,rej){
       var fails=0,fin=false,t2;
       function ok(r){if(fin)return;fin=true;clearTimeout(t2);res(r)}
-      function no(e){why.push(e&&e.message||"err");if(++fails>=2&&!fin){fin=true;var er=new Error("net");er.diag=why.join(" | ");rej(er)}}
+      function no(e){why.push(e&&e.message||"err");if(++fails>=3&&!fin){fin=true;var er=new Error("net");er.diag=why.join(" | ");rej(er)}}
       viaIframe(params,14000).then(ok,no);
+      setTimeout(function(){if(!fin)viaFetch(params,12000).then(ok,no)},1500);
       t2=setTimeout(function(){if(!fin)viaJsonp(params,12000).then(ok,no);else{}},4000);
     });
   }
-  return viaIframe(params,14000).catch(function(e){why.push(e.message);return viaJsonp(params,10000)}).catch(bad);
+  return viaIframe(params,14000).catch(function(e){why.push(e.message);return viaFetch(params,12000)}).catch(function(e){why.push(e.message);return viaJsonp(params,10000)}).catch(bad);
 }
 async function cred(u,p){      // بصمة SHA-256: كلمة السر نفسها ما بتتبعتش أبداً
   if(!(window.crypto&&window.crypto.subtle))throw new Error("nocrypto");
