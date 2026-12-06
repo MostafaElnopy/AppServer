@@ -186,7 +186,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
       <label for="pfx">بادئات الباركود المسموحة في النقل (فاصلة بينهم، فاضي = أي باركود)</label>
       <input id="pfx" autocomplete="off" autocapitalize="characters" placeholder="J,R" style="margin-bottom:10px">
     </div>
-    <label style="display:flex;gap:8px;align-items:flex-start;margin-bottom:10px;font-size:13px"><input type="checkbox" id="splitc" style="width:auto;margin-top:3px"><span>أي حاجة بعد المسافة في الباركود مش جزء منه، والرقم اللي بعدها يتحط في «العدد» في الجرد</span></label>
+    <label style="display:flex;gap:8px;align-items:flex-start;margin-bottom:10px;font-size:13px"><input type="checkbox" id="splitc" style="width:auto;margin-top:3px"><span>أي حاجة بعد المسافة في الباركود مش جزء منه، بتتشال ومش بتنزل في «العدد» (اكتب العدد بإيدك)</span></label>
     <label for="fmt">نوع الباركود المقروء (اختار نوعك بس عشان تقل القراءات الغلط)</label>
     <select id="fmt"><option value="">الكل (تلقائي)</option><option value="code_128">Code 128 فقط</option><option value="code_39">Code 39 فقط</option><option value="ean">EAN / UPC فقط</option><option value="qr">QR فقط</option></select>
     <div class="row"><button id="bk">💾 نسخة احتياطية</button><button id="rs">♻️ استرجاع نسخة</button></div>
@@ -213,6 +213,8 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
   <p>👥 إدارة المستخدمين</p>
   <div class="cnt" id="uInfo"></div>
   <div id="ul"></div>
+  <div class="card"><label>📱 الأجهزة المسموحة</label><div class="cnt" id="dInfo"></div><div id="dl"></div>
+    <div class="cnt">لإضافة جهاز جديد: شيل جهاز من القايمة، وبعدها الجهاز الجديد يسجّل دخول بيوزره وباسورده.</div></div>
   <div class="card">
     <label>إضافة مستخدم</label>
     <input id="un" placeholder="الاسم" autocomplete="off" style="direction:rtl">
@@ -246,7 +248,22 @@ function today(){var d=new Date();return p2(d.getDate())+"-"+p2(d.getMonth()+1)+
 function nowT(){var d=new Date();return p2(d.getHours())+":"+p2(d.getMinutes())+":"+p2(d.getSeconds())}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
 function safe(c){return String(c).replace(/[\\\/:*?"<>|]/g,"_")}
-function show(t,c){var m=$("msg");m.textContent=t;m.className=c||""}
+var toastT=0;
+function toast(t,c){      // رسالة عايمة تحت الشاشة: بتظهر لو شريط الرسائل اللي فوق مش باين (مثلاً وأنت نازل عند الأزرار)
+  var e=document.getElementById("toast");
+  if(!e){
+    var st=document.createElement("style");
+    st.textContent="#toast{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:99999;padding:13px 14px;border-radius:12px;font-weight:700;font-size:15px;text-align:center;color:#fff;background:#344054;box-shadow:0 6px 24px rgba(0,0,0,.28);display:none}#toast.ok{background:#16a34a}#toast.bad{background:#dc2626}";
+    document.head.appendChild(st);
+    e=document.createElement("div");e.id="toast";document.body.appendChild(e);
+  }
+  e.textContent=t;e.className=c||"";e.style.display="block";
+  clearTimeout(toastT);toastT=setTimeout(function(){e.style.display="none"},c==="bad"?6000:4000);
+}
+function show(t,c){
+  var m=$("msg");m.textContent=t;m.className=c||"";
+  try{var r=m.getBoundingClientRect();if(t&&(r.bottom<0||r.top>(window.innerHeight||800)))toast(t,c)}catch(e){}
+}
 function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 function company(){return SES&&SES.company||""}
@@ -256,14 +273,14 @@ function prefixes(){
 }
 function okPrefix(c){var P=prefixes();c=String(c).toUpperCase();return !P.length||P.some(function(p){return c.indexOf(p)===0})}
 function prefMsg(){return "الباركود لازم يبدأ بـ "+prefixes().join(" أو ")}
-/* الباركود = أول كلمة قبل أي مسافة. لو اللي بعدها رقم بيتحسب كـ "عدد" (في الجرد) */
+/* الباركود = أول كلمة قبل أي مسافة. واللي بعدها بيتشال (مش بيتحسب عدد) */
 function splitScan(raw){
   var s=String(raw||"").trim();
   if(lsGet("qr_split")==="0")return{code:s,qty:""};
   var m=s.match(/^(\S+)\s+([\s\S]+)$/);
   if(!m)return{code:s,qty:""};
   var rest=m[2].trim();
-  return{code:m[1],qty:/^\d+(?:[.,]\d+)?$/.test(rest)?rest.replace(",","."):""};
+  return{code:m[1],qty:""};      // اللي بعد المسافة بيتشال ومش بيتحسب عدد
 }
 var AC=null;
 function beep(f,d,t){
@@ -805,6 +822,9 @@ eachQ(".bs",function(b){b.onclick=function(){
 var API=window.JN_API||"https://script.google.com/macros/s/AKfycby3EwURBDPrqV4yTGDEjS9pgs66uchUeWZZDCXn2LHWsOWvNwrsm05SMo1h4kblkdUq/exec";
 var GRACE_DAYS=7,RECHECK_MS=12*3600*1000,licOK=false,lastChk=0,GEN="تواصل مع المسؤول",jpN=0,pendCode="";
 var DEV=lsGet("jn_dev");if(!DEV){DEV="d"+uid();lsSet("jn_dev",DEV)}
+function devName(){var u=navigator.userAgent||"",os=/Android/i.test(u)?"Android":/iPhone|iPad/i.test(u)?"iPhone":/Windows/i.test(u)?"Windows":/Mac/i.test(u)?"Mac":/Linux/i.test(u)?"Linux":"جهاز";
+  var br=/SamsungBrowser/i.test(u)?"Samsung":/Edg\//i.test(u)?"Edge":/OPR\//i.test(u)?"Opera":/Chrome/i.test(u)?"Chrome":/Safari/i.test(u)?"Safari":/Firefox/i.test(u)?"Firefox":"";return os+(br?" - "+br:"")}
+var DNAME=devName();
 function qs(params){return Object.keys(params).filter(function(k){return params[k]!==undefined&&params[k]!==null})
   .map(function(k){return encodeURIComponent(k)+"="+encodeURIComponent(params[k])}).join("&")}
 function rnd(){var a=new Uint8Array(12);try{crypto.getRandomValues(a)}catch(e){for(var i=0;i<12;i++)a[i]=Math.random()*256}
@@ -854,10 +874,10 @@ function viaFetch(params,timeout){
     }catch(e){fail("fetch:err")}
   });
 }
-var READS={check_code:1,session:1,list_users:1,sync_info:1};
+var READS={check_code:1,session:1,list_users:1,sync_info:1,list_devices:1};
 /* بيجرّب الاتنين ومش بيعلّق: القراءات بتتجرّب بالتوازي (JSONP بعد 4 ثواني)، والتعديلات واحدة ورا التانية */
 function call(params){
-  params=Object.assign({device:DEV},params);
+  params=Object.assign({device:DEV,dname:DNAME},params);
   var why=[];
   function bad(e){why.push(e&&e.message||"err");var er=new Error("net");er.diag=why.join(" | ");throw er}
   if(READS[params.action]){
@@ -1029,8 +1049,32 @@ async function loadUsers(){
   try{
     var r=await api("list_users");if(!r)return;
     if(!r.ok){$("uerr").textContent=r.reason||GEN;return}
-    $("uerr").textContent="";renderUsers(r);
+    $("uerr").textContent="";renderUsers(r);loadDevices();
   }catch(e){$("uerr").textContent=netErr(e)}
+}
+function ago(t){if(!t)return"";var m=Math.round((Date.now()-t)/60000);if(m<2)return"دلوقتي";if(m<60)return"من "+m+" دقيقة";var h=Math.round(m/60);if(h<48)return"من "+h+" ساعة";return"من "+Math.round(h/24)+" يوم"}
+async function loadDevices(){
+  var box=$("dl");
+  try{
+    var r=await api("list_devices");if(!r)return;
+    if(!r.ok){box.textContent=r.reason||GEN;return}
+    box.innerHTML="";$("dInfo").textContent="الأجهزة: "+r.devices.length+" من "+r.max;
+    r.devices.forEach(function(d){
+      var row=document.createElement("div"),t=document.createElement("div"),bt=document.createElement("div"),me=d.id===DEV;
+      row.className="urow";t.className="ut";bt.className="ub";
+      t.textContent=(d.name||"جهاز")+(d.user?" — "+d.user:"")+(d.last?" — آخر دخول "+ago(d.last):"")+(me?" — ✅ ده جهازك":"");
+      var b=document.createElement("button");b.className="d";b.textContent="🗑 شيل الجهاز";
+      b.onclick=async function(){
+        if(!confirm("شيل الجهاز ده"+(me?" (ده الجهاز اللي أنت عليه، هيتطلب منك دخول تاني)":"")+" ؟"))return;
+        var msg="";
+        try{var x=await api("remove_device",{target:d.id});if(x&&!x.ok)msg=x.reason||GEN}catch(e){msg=netErr(e)}
+        if(me)return logout(true);
+        await loadDevices();if(msg)$("uerr").textContent=msg;
+      };
+      bt.appendChild(b);row.appendChild(t);row.appendChild(bt);box.appendChild(row);
+    });
+    if(!r.devices.length)box.textContent="مفيش أجهزة مسجّلة";
+  }catch(e){box.textContent=netErr(e)}
 }
 async function uAct(action,extra){
   var msg="";
@@ -1125,8 +1169,9 @@ async function doRestore(file){
   }catch(e){show("ملف النسخة غير صالح","bad")}
 }
 async function doSync(){
-  if(!licOK||!ready||!SES)return;
-  if(!N.rows.length&&!J.rows.length){show("مفيش بيانات للإرسال","bad");return}
+  if(!SES||!licOK){show("سجّل دخول الأول","bad");return}
+  if(!ready){show("التطبيق لسه بيجهّز البيانات، استنى ثانية وجرّب تاني","bad");return}
+  if(!N.rows.length&&!J.rows.length){show("مفيش بيانات للإرسال على الجهاز ده","bad");return}
   show("جاري الإرسال للسحابة...","");
   var sid=uid(),pl={token:SES.token,sid:sid,
     n:N.rows.map(function(r){return{code:r.code,time:r.time,date:r.date,id:r.id}}),
