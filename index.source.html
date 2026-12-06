@@ -802,7 +802,7 @@ eachQ(".bs",function(b){b.onclick=function(){
 
 /* ================= الدخول والمستخدمين (التحقق كله في Apps Script عن طريق iframe + postMessage، وJSONP احتياطي) ================= */
 /* >>> لو عملت Deployment جديد: غيّر الرابط اللي تحت لرابط /exec بتاعك <<< */
-var API="https://script.google.com/macros/s/AKfycby3EwURBDPrqV4yTGDEjS9pgs6ouchUeW27DCx2LHWsOWwNwrsm05SMo1h4kblkUQ/exec";
+var API="https://script.google.com/macros/s/AKfycby3EwURBDPrqV4yTGDEjS9pgs66uchUeWZZDCXn2LHWsOWvNwrsm05SMo1h4kblkdUq/exec";
 var GRACE_DAYS=7,RECHECK_MS=12*3600*1000,licOK=false,lastChk=0,GEN="تواصل مع المسؤول",jpN=0,pendCode="";
 var DEV=lsGet("jn_dev");if(!DEV){DEV="d"+uid();lsSet("jn_dev",DEV)}
 function qs(params){return Object.keys(params).filter(function(k){return params[k]!==undefined&&params[k]!==null})
