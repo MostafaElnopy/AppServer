@@ -213,6 +213,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
   <p>👥 إدارة المستخدمين</p>
   <div class="cnt" id="uInfo"></div>
   <div id="ul"></div>
+  <div class="card"><label>📧 إيميل المدير (الجرد بيوصله هنا)</label><input id="memail" type="email" inputmode="email" dir="ltr" placeholder="name@example.com" autocapitalize="off" spellcheck="false" autocomplete="email"><button class="p" id="mmSave" style="width:100%">حفظ الإيميل</button></div>
   <div class="card"><label>📱 الأجهزة المسموحة</label><div class="cnt" id="dInfo"></div><div id="dl"></div>
     <div class="cnt">لإضافة جهاز جديد: شيل جهاز من القايمة، وبعدها الجهاز الجديد يسجّل دخول بيوزره وباسورده.</div></div>
   <div class="card">
@@ -226,6 +227,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
   <div class="eerr" id="uerr"></div>
   <button id="uClose" style="width:100%">إغلاق</button>
 </div></div>
+<div class="ov" id="ovm"><div class="box"><p>📧 سجّل إيميلك</p><div class="cnt" style="margin-bottom:10px">لازم تحط إيميل عشان جرد كل موظف يوصلك (ملف Excel باسم الموظف).</div><input id="mmail" type="email" inputmode="email" dir="ltr" placeholder="name@example.com" autocapitalize="off" spellcheck="false" autocomplete="email"><div class="eerr" id="mmerr"></div><div class="row"><button class="p" id="mmOk">حفظ</button><button id="mmLater">بعدين</button></div></div></div>
 <div class="ov" id="pv"><div class="box"><div id="pvi"></div><button class="p" id="pvc">إغلاق</button></div></div>
 
 <script>
@@ -576,6 +578,7 @@ function setTab(t){
   $("pn").hidden=t!=="n";$("pj").hidden=t!=="j";
   $("tn").className=t==="n"?"on":"";$("tj").className=t==="j"?"on":"";
   $("snap").style.display=t==="j"?"":"none";
+  $("sync").textContent=t==="j"?"📧 إرسال الجرد للمدير (إيميل + شيت)":"☁️ إرسال النقل للسحابة (Google Sheet)";
   document.body.setAttribute("data-t",t);
   $("ttl").textContent=t==="n"?"📦 النقل (مسح الباركود)":"📋 جرد المخزون";
   document.title=t==="n"?"QR NQAL - النقل":"QR NQAL - الجرد";
@@ -890,7 +893,7 @@ function call(params){
       t2=setTimeout(function(){if(!fin)viaJsonp(params,12000).then(ok,no);else{}},4000);
     });
   }
-  return viaIframe(params,14000).catch(function(e){why.push(e.message);return viaFetch(params,12000)}).catch(function(e){why.push(e.message);return viaJsonp(params,10000)}).catch(bad);
+  return viaFetch(params,12000).catch(function(e){why.push(e.message);return viaIframe(params,14000)}).catch(function(e){why.push(e.message);return viaJsonp(params,10000)}).catch(bad);
 }
 async function cred(u,p){      // بصمة SHA-256: كلمة السر نفسها ما بتتبعتش أبداً
   if(!(window.crypto&&window.crypto.subtle))throw new Error("nocrypto");
@@ -943,8 +946,24 @@ function startSession(ses,fromForm){
     ready=true;renderN();renderJ();hint();
     $("ovt").textContent="النقل: "+N.rows.length+" باركود  |  الجرد: "+J.rows.length+" بند";
     return Promise.all([N.fix(),J.fix()]).then(function(r){if(gen===sessGen&&r&&(r[0]||r[1])){renderN();renderJ()}});
-  });
+  }).then(function(){if(gen===sessGen)checkMgrEmail()});
 }
+/* المدير لازم يسجّل إيميله عشان جرد كل موظف يوصله (ملف Excel باسم الموظف) */
+function checkMgrEmail(){
+  if(!SES||SES.role!=="manager"||!licOK)return;
+  api("sync_info").then(function(r){
+    if(r&&r.ok&&!r.mailSet){$("mmerr").textContent="";$("ovm").className="ov on";try{$("mmail").focus()}catch(e){}}
+  }).catch(function(){});
+}
+$("mmLater").onclick=function(){$("ovm").className="ov"};
+$("mmOk").onclick=async function(){
+  var em=$("mmail").value.trim().toLowerCase();
+  if(!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]{2,}$/.test(em)){$("mmerr").textContent="اكتب إيميل صحيح";return}
+  $("mmerr").textContent="جاري الحفظ...";
+  try{var r=await api("set_email",{email:em});if(!r)return;
+    if(r.ok){$("ovm").className="ov";show("اتحفظ الإيميل ✅ - جرد كل موظف هيوصلك على "+em,"ok")}else $("mmerr").textContent=r.reason||GEN;
+  }catch(e){$("mmerr").textContent=netErr(e)}
+};
 function showAuth(msg,good){
   $("auth").style.display="flex";
   var lu=lsGet("jn_last_user");$("eu").value=lu||"";$("ep").value="";
@@ -1033,6 +1052,7 @@ async function api(action,extra){
 function renderUsers(r){
   var box=$("ul");box.innerHTML="";
   $("uInfo").textContent="المستخدمين: "+r.users.length+" من "+r.max;
+  $("memail").value=r.email||"";
   r.users.forEach(function(u){
     var row=document.createElement("div"),t=document.createElement("div"),bt=document.createElement("div"),me=u.username===r.me;
     row.className="urow";t.className="ut";bt.className="ub";
@@ -1087,6 +1107,13 @@ async function uPw(u){
   if(p.length<6){$("uerr").textContent="كلمة السر 6 حروف على الأقل";return}
   try{await uAct("update_user",{target:u.username,cred:await cred(u.username,p)})}catch(e){$("uerr").textContent=netErr(e)}
 }
+$("mmSave").onclick=async function(){
+  var em=$("memail").value.trim().toLowerCase();
+  if(em&&!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]{2,}$/.test(em)){$("uerr").textContent="الإيميل مش صحيح";return}
+  var msg="";
+  try{var r=await api("set_email",{email:em});if(!r)return;msg=r.ok?(em?"اتحفظ الإيميل ✅ - الجرد هيوصل لـ "+em:"اتمسح الإيميل"):(r.reason||GEN)}catch(e){msg=netErr(e)}
+  $("uerr").textContent=msg;
+};
 $("uAdd").onclick=async function(){
   var name=$("un").value.trim(),u=$("uu").value.trim().toLowerCase(),p=$("up").value,role=$("ur").value;
   if(!name){$("uerr").textContent="اكتب الاسم";return}
@@ -1171,18 +1198,30 @@ async function doRestore(file){
 async function doSync(){
   if(!SES||!licOK){show("سجّل دخول الأول","bad");return}
   if(!ready){show("التطبيق لسه بيجهّز البيانات، استنى ثانية وجرّب تاني","bad");return}
-  if(!N.rows.length&&!J.rows.length){show("مفيش بيانات للإرسال على الجهاز ده","bad");return}
-  show("جاري الإرسال للسحابة...","");
-  var sid=uid(),pl={token:SES.token,sid:sid,
-    n:N.rows.map(function(r){return{code:r.code,time:r.time,date:r.date,id:r.id}}),
-    j:J.rows.map(function(r){return{code:r.code,qty:r.qty,loc:r.loc||"",time:r.time,date:r.date,id:r.id}})};
+  var kind=tab,rows=kind==="j"?J.rows:N.rows,nm=kind==="j"?"الجرد":"النقل";
+  if(!rows.length){show("مفيش بيانات "+nm+" للإرسال على الجهاز ده","bad");return}
+  show("جاري إرسال "+nm+"...","");
   try{
+    if(kind==="j"){                 // الجرد بيروح للمدير بإيميل: لازم يكون سجّل إيميله
+      var r0=await api("sync_info");if(!r0)return;
+      if(r0.ok&&!r0.mailSet){show(SES.role==="manager"?"سجّل إيميلك الأول: 👥 إدارة المستخدمين ← إيميل المدير":"المدير لازم يسجّل إيميله الأول (من 👥 إدارة المستخدمين) عشان الجرد يوصله","bad");return}
+    }
+    var sid=uid(),pl={token:SES.token,sid:sid,kind:kind};
+    if(kind==="j")pl.j=rows.map(function(r){return{code:r.code,qty:r.qty,loc:r.loc||"",time:r.time,date:r.date,id:r.id}});
+    else pl.n=rows.map(function(r){return{code:r.code,time:r.time,date:r.date,id:r.id}});
     await fetch(API,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(pl)});
-    for(var k=0;k<5;k++){          // الرد مش مقروء (no-cors) فبنأكد بـ JSONP
-      await new Promise(function(r){setTimeout(r,k?1500:600)});
+    for(var k=0;k<6;k++){          // الرد مش مقروء (no-cors) فبنأكد من السيرفر
+      await new Promise(function(res){setTimeout(res,k?1500:700)});
       var r=await api("sync_info");
       if(!r)return;
-      if(r.ok&&r.info&&r.info.sid===sid){show("تم الإرسال ☁️ ("+r.info.n+" نقل، "+r.info.j+" جرد)","ok");return}
+      if(r.ok&&r.info&&r.info.sid===sid){
+        var i=r.info;
+        if(kind==="n"){show("تم إرسال النقل ☁️ ("+i.n+" صف)","ok");return}
+        if(i.mail==="sent")show("تم إرسال الجرد ✅ ("+i.j+" صنف) - وصل للمدير بإيميل وفي الشيت","ok");
+        else if(i.mail==="no_email")show("المدير لازم يسجّل إيميله الأول","bad");
+        else show("الجرد اتحفظ في الشيت، بس الإيميل فشل (راجع صلاحية الإيميل في السكربت)","bad");
+        return;
+      }
     }
     show("اتبعت، بس مقدرتش أتأكد - راجع الشيت","");
   }catch(e){show("فشل الإرسال - اتأكد من النت","bad")}
