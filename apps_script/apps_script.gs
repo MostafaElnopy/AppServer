@@ -1,48 +1,59 @@
 /**
- * QR NQAL - نظام الدخول والمستخدمين (Apps Script)
- * ================================================
- * التطبيق ما بيقراش الشيت أبداً. كل حاجة (التحقق من الكود، الدخول، المستخدمين، المزامنة)
- * بتتم هنا في السيرفر، والتطبيق بيكلّمه بـ JSONP.
+ * QR NQAL v7 - نظام التفعيل والمستخدمين (Apps Script)
+ * ====================================================
+ * - التطبيق بيكلّم السيرفر ده عن طريق iframe مخفي + postMessage (الأساسي)، وJSONP احتياطي.
+ *   الطلب:  ?action=...&mode=iframe&nonce=...&device=...
+ *   والمثال البسيط للتجربة من المتصفح:  ?code=JN-TEST-123&device=TEST1&mode=iframe
+ * - التطبيق ما بيقراش الشيت أبداً. التحقق والدخول والمستخدمين والمزامنة كلها هنا.
  *
  * التركيب:
- * 1) افتح ملف الجداول ← إضافات (Extensions) ← Apps Script، وامسح الكود القديم والصق الملف ده كله.
- * 2) شغّل الدالة setup() مرة واحدة (بتعمل الورقتين لو مش موجودين وبتطلب صلاحيات).
- * 3) Deploy ← Manage deployments ← ✏️ ← Version: New version ← Deploy
- *    (Execute as: Me | Who has access: Anyone) - الرابط بيفضل زي ما هو.
+ * 1) الأفضل تفتح الشيت (jn) > Extensions > Apps Script وتلصق الملف ده (سكربت مربوط بالشيت).
+ *    ولو السكربت مشروع منفصل، حط ID الشيت في SHEET_ID تحت (جاهز بالفعل).
+ * 2) شغّل setup() مرة واحدة وسمح بالصلاحيات.
+ * 3) Deploy > Manage deployments > ✏️ > Version: New version > Deploy
+ *    (Execute as: Me | Who has access: Anyone). الصق رابط /exec في ملف index.html (متغير API).
+ *    لازم كل تعديل في الكود يتبعه "New version" وإلا السيرفر بيفضل بالكود القديم.
+ * 4) افتح رابط /exec في المتصفح من غير أي حاجة: لازم يرد JSON فيه "ok":true وعدد التراخيص.
+ *
+ * إنشاء كود تفعيل لعميل جديد: من الشيت اضغط قايمة "🔑 QR NQAL" > "إنشاء كود تفعيل جديد".
+ *   (بتظهر بعد ما تعمل Refresh للشيت. ولو السكربت منفصل شغّل الدالة newLicenseQuick من المحرر.)
  *
  * الورقتين:
  *   licenses: code | company | phone | email | max_devices | expires | active | devices
- *   users:    code | username | password | name | role | active
+ *     max_devices = أقصى عدد مستخدمين للشركة (مدير + موظفين، يعني 3 = مدير + 2 موظف).
+ *     devices     = بيتملا لوحده بمعرّفات الأجهزة اللي دخلت بالكود (للمتابعة بس).
+ *   users:    code | username | password | name | role | active   (بتتملا من التطبيق)
  *
- * ملاحظات أمان:
- * - كلمات السر بتتخزن في عمود password مُشفّرة (h1$salt$hash). لو كتبت يوزر بإيدك في الشيت وكتبت
- *   الباسورد عادي، هيشتغل وبيتحوّل لمُشفّر أول ما يدخل.
- * - التطبيق مش بيبعت كلمة السر نفسها، بيبعت بصمة SHA-256 ليها.
- * - الجلسات توكن موقّع (HMAC) بسر محفوظ في Script Properties، وبيتراجع مع الشيت في كل طلب،
- *   فإيقاف يوزر أو إلغاء اشتراك بيسري فوراً.
- * - 5 محاولات دخول غلط = قفل 10 دقايق لليوزر ده.
- * - expires فاضي = من غير تاريخ انتهاء. active لازم TRUE.
- * - لو نسي المدير كلمة سره: امسح خانة password بتاعته في الشيت واكتب فيها كلمة جديدة عادية.
+ * أمان: الباسورد مُشفّر، التوكن موقّع، 5 محاولات غلط = قفل 10 دقايق، والأكواد الجديدة عشوائية.
  */
 var SH_LIC = "licenses", SH_USR = "users";
 var LIC_HEAD = ["code", "company", "phone", "email", "max_devices", "expires", "active", "devices"];
 var USR_HEAD = ["code", "username", "password", "name", "role", "active"];
 var GEN = "تواصل مع المسؤول";
 var TOKEN_DAYS = 30, MAX_FAILS = 5, LOCK_SEC = 600;
+var VERSION = "7";
+var SHEET_ID = "1HG0AsZT61zC8tDNTyrM8es1nbnYjJTMrunWkUbcCPvI";   // بيتستخدم بس لو السكربت مش مربوط بالشيت
 
-function setup() { sheet_(SH_LIC, LIC_HEAD); sheet_(SH_USR, USR_HEAD); }
+function setup() { licSheet_(); sheet_(SH_USR, USR_HEAD); }
 
-function doGet(e) { return route_((e && e.parameter) || {}, null); }
+function doGet(e) {
+  var p = (e && e.parameter) || {};
+  if (!p.action) p.action = p.code ? "check_code" : (p.token ? "session" : "ping");
+  var r = run_(p, null);
+  if (String(p.mode || "") === "iframe") return iframeOut_(r, p.nonce);
+  return out_(safeCb_(p.callback), r);
+}
 function doPost(e) {
   var body = {};
   try { body = JSON.parse(e.postData.contents); } catch (x) {}
-  return route_({ action: "sync" }, body);
+  return out_("", run_({ action: "sync" }, body));
 }
 
-function route_(p, body) {
-  var cb = safeCb_(p.callback), r;
+function run_(p, body) {
+  var r;
   try {
     switch (String(p.action || "")) {
+      case "ping":        r = ping_(); break;
       case "check_code":  r = checkCode_(p); break;
       case "login":       r = login_(p); break;
       case "create_user": r = createUser_(p); break;
@@ -58,7 +69,30 @@ function route_(p, body) {
     console.error(String(err));
     r = { ok: false, reason: GEN };
   }
-  return out_(cb, r);
+  r.valid = !!r.ok;        // مفتاح valid علشان يتوافق مع الشكل القديم {valid:true,...}
+  return r;
+}
+
+// رد الـ iframe: صفحة HTML صغيرة بتبعت النتيجة للصفحة الأم بـ postMessage
+function iframeOut_(obj, nonce) {
+  nonce = String(nonce || "");
+  if (!/^[A-Za-z0-9]{8,64}$/.test(nonce)) nonce = "";
+  var json = JSON.stringify({ __jn: nonce, r: obj })
+    .replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+  var OPEN_TAG = "<" + "script>", CLOSE_TAG = "<" + "/script>";
+  var html = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body>" + OPEN_TAG + "(function(){var m=" + json +
+    ";try{window.top.postMessage(m,\"*\")}catch(e){}try{if(window.parent!==window.top)window.parent.postMessage(m,\"*\")}catch(e){}})();" + CLOSE_TAG + "</body></html>";
+  return HtmlService.createHtmlOutput(html).setTitle("jn").setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+function ping_() {
+  try {
+    var l = licSheet_(), n = Math.max(0, l.getLastRow() - 1);
+    return { ok: true, v: VERSION, sheet: ss_().getName(), licensesTab: l.getName(), licenses: n, time: new Date().toISOString() };
+  } catch (err) {
+    return { ok: false, v: VERSION, error: String(err).slice(0, 200) };
+  }
 }
 
 /* ---------- أدوات عامة ---------- */
@@ -72,7 +106,7 @@ function norm_(s) { return String(s == null ? "" : s).trim().toUpperCase(); }
 function low_(s) { return String(s == null ? "" : s).trim().toLowerCase(); }
 function bool_(v) { if (v === true) return true; var s = String(v).trim().toUpperCase(); return s === "TRUE" || s === "1" || s === "YES" || s === "نعم"; }
 function role_(r) { var s = String(r || "").trim().toLowerCase(); return (s === "manager" || s === "admin" || s === "مدير") ? "manager" : "worker"; }
-function ss_() { return SpreadsheetApp.getActiveSpreadsheet(); }
+function ss_() { return SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById(SHEET_ID); }
 function sheet_(name, head) {
   var s = ss_().getSheetByName(name);
   if (!s) { s = ss_().insertSheet(name); s.getRange(1, 1, 1, head.length).setValues([head]); s.setFrozenRows(1); }
@@ -86,19 +120,31 @@ function expOk_(e) {
 }
 function expStr_(e) {
   if (e === "" || e == null) return "";
-  if (e instanceof Date) return Utilities.formatDate(e, "UTC", "yyyy-MM-dd");
+  if (e instanceof Date) return Utilities.formatDate(e, Session.getScriptTimeZone(), "yyyy-MM-dd");
   return String(e);
 }
 function cellSafe_(v) { v = (v == null) ? "" : v; return (typeof v === "string" && /^[=+\-@]/.test(v)) ? "'" + v : v; }
 
 /* ---------- التراخيص والمستخدمين ---------- */
+function licSheet_() {      // بيلاقي ورقة التراخيص بالاسم، أو بأي ورقة أول عمودين فيها code | company
+  var ss = ss_(), s = ss.getSheetByName(SH_LIC);
+  if (s) return s;
+  var all = ss.getSheets();
+  for (var i = 0; i < all.length; i++) {
+    var sh = all[i];
+    if (sh.getLastRow() < 1 || sh.getLastColumn() < 2) continue;
+    var h = sh.getRange(1, 1, 1, 2).getValues()[0];
+    if (low_(h[0]) === "code" && low_(h[1]) === "company") return sh;
+  }
+  return sheet_(SH_LIC, LIC_HEAD);
+}
 function findLic_(code) {
   code = norm_(code); if (!code) return null;
-  var sh = sheet_(SH_LIC, LIC_HEAD), n = sh.getLastRow(); if (n < 2) return null;
+  var sh = licSheet_(), n = sh.getLastRow(); if (n < 2) return null;
   var v = sh.getRange(2, 1, n - 1, 8).getValues();
   for (var i = 0; i < v.length; i++) {
     if (norm_(v[i][0]) === code) {
-      return { code: code, company: String(v[i][1] || ""), max: Math.max(1, parseInt(v[i][4], 10) || 1), expires: v[i][5], active: bool_(v[i][6]) };
+      return { code: code, company: String(v[i][1] || ""), max: Math.max(1, parseInt(v[i][4], 10) || 1), expires: v[i][5], active: bool_(v[i][6]), sh: sh, row: i + 2 };
     }
   }
   return null;
@@ -190,6 +236,7 @@ function login_(p) {
   var lic = findLic_(u.code);
   if (!licOk_(lic)) return { ok: false, reason: GEN };
   clearFail_(k);
+  noteDevice_(lic, p.device);
   if (String(u.pw).indexOf("h1$") !== 0) u.sh.getRange(u.row, 3).setValue(hashPw_(cred));   // ترقية الباسورد القديم
   return sessionOut_(u, lic);
 }
@@ -222,6 +269,7 @@ function createUser_(p) {
     if (used >= lic.max) return { ok: false, reason: "وصلت للحد الأقصى (" + lic.max + " مستخدمين)" };
     all.sh.appendRow([code, un, hashPw_(cred), name, role, true]);
     var nu = { username: un, name: name, role: role, code: code };
+    if (bootstrap) noteDevice_(lic, p.device);
     return bootstrap ? sessionOut_(nu, lic) : { ok: true, user: { username: un, name: name, role: role } };
   } finally { try { lock.releaseLock(); } catch (e) {} }
 }
@@ -302,4 +350,67 @@ function syncInfo_(p) {
   if (!a) return RELOGIN;
   var v = PropertiesService.getScriptProperties().getProperty("sync:" + a.lic.code + ":" + a.u.username);
   return { ok: true, info: v ? JSON.parse(v) : null };
+}
+
+/* ---------- الأجهزة ---------- */
+// بنسجّل معرّف كل جهاز دخل بالكود في عمود devices (للمتابعة بس، الحد الفعلي هو max_devices = عدد المستخدمين)
+function noteDevice_(lic, dev) {
+  dev = String(dev || "");
+  if (!lic || !/^[A-Za-z0-9_-]{4,40}$/.test(dev)) return;
+  try {
+    var cell = lic.sh.getRange(lic.row, 8);
+    var cur = String(cell.getValue() || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean);
+    if (cur.indexOf(dev) >= 0) return;
+    cur.push(dev); if (cur.length > 30) cur = cur.slice(-30);
+    cell.setNumberFormat("@").setValue(cur.join(","));
+  } catch (e) {}
+}
+
+/* ---------- توليد كود تفعيل لعميل جديد ---------- */
+function onOpen() {
+  try {
+    SpreadsheetApp.getUi().createMenu("🔑 QR NQAL")
+      .addItem("➕ إنشاء كود تفعيل جديد", "newLicenseUi")
+      .addItem("🔍 فحص الاتصال", "diagUi")
+      .addToUi();
+  } catch (e) {}
+}
+function randCode_() {
+  var A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", d = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Date.now()), out = "";
+  for (var i = 0; i < 6; i++) out += A.charAt((d[i] + 256) % 256 % A.length);
+  return "JN-" + new Date().getFullYear() + "-" + out;
+}
+function makeLicense_(company, phone, email, max, months) {
+  var lock = LockService.getScriptLock(); lock.waitLock(15000);
+  try {
+    var sh = licSheet_(), code, tries = 0;
+    do { code = randCode_(); tries++; } while (findLic_(code) && tries < 20);
+    var row = Math.max(2, sh.getLastRow() + 1);
+    max = Math.max(1, parseInt(max, 10) || 3); months = parseInt(months, 10); if (isNaN(months)) months = 12;
+    var exp = "";
+    if (months > 0) { exp = new Date(); exp.setMonth(exp.getMonth() + months); }
+    sh.getRange(row, 3, 1, 2).setNumberFormat("@");
+    sh.getRange(row, 6).setNumberFormat("yyyy-mm-dd");
+    sh.getRange(row, 1, 1, 8).setValues([[code, cellSafe_(String(company || "")), cellSafe_(String(phone || "")), cellSafe_(String(email || "")), max, exp, true, ""]]);
+    return { code: code, max: max, expires: exp ? Utilities.formatDate(exp, Session.getScriptTimeZone(), "yyyy-MM-dd") : "بدون انتهاء" };
+  } finally { try { lock.releaseLock(); } catch (e) {} }
+}
+function newLicenseUi() {
+  var ui = SpreadsheetApp.getUi();
+  function ask(t, m) { var r = ui.prompt(t, m, ui.ButtonSet.OK_CANCEL); return r.getSelectedButton() === ui.Button.OK ? r.getResponseText() : null; }
+  var company = ask("كود تفعيل جديد (1/4)", "اسم الشركة / العميل:"); if (company === null) return;
+  var phone = ask("كود تفعيل جديد (2/4)", "رقم التليفون (اختياري):"); if (phone === null) return;
+  var max = ask("كود تفعيل جديد (3/4)", "أقصى عدد مستخدمين/أجهزة (مدير + موظفين). الافتراضي 3:"); if (max === null) return;
+  var months = ask("كود تفعيل جديد (4/4)", "مدة الاشتراك بالشهور. الافتراضي 12، واكتب 0 لو من غير انتهاء:"); if (months === null) return;
+  var r = makeLicense_(company, phone, "", max === "" ? 3 : max, months === "" ? 12 : months);
+  ui.alert("✅ تم إنشاء الكود", r.code + "\n\nالمستخدمين: " + r.max + "\nينتهي: " + r.expires + "\n\nابعت الكود للعميل: يدخل \"دخول مدير\" ويكتبه.", ui.ButtonSet.OK);
+}
+function newLicenseQuick() {      // من محرر السكربت: كود جديد بقيم افتراضية (3 مستخدمين، سنة)
+  var r = makeLicense_("عميل جديد", "", "", 3, 12);
+  Logger.log("الكود الجديد: " + r.code + " | مستخدمين: " + r.max + " | ينتهي: " + r.expires);
+  return r.code;
+}
+function diagUi() {
+  var r = ping_(), msg = r.ok ? ("✅ شغال\nالشيت: " + r.sheet + "\nورقة التراخيص: " + r.licensesTab + "\nعدد التراخيص: " + r.licenses) : ("❌ " + r.error);
+  try { SpreadsheetApp.getUi().alert(msg); } catch (e) { Logger.log(msg); }
 }
