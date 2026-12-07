@@ -1,9 +1,16 @@
-/* QR NQAL v11 - service worker: الصفحة بتتحمّل من النت الأول (عشان التحديثات توصل فوراً)، ولو مفيش نت بتفتح من الكاش. */
-var V = "qrnqal-v11";
-var CORE = ["./", "manifest.json", "icon-192.png", "icon-512.png"];
+/* مستودع تويوتا - service worker: الشبكة أولاً، والكاش احتياطي لو مفيش نت.
+   اسم الكاش بيتغيّر مع كل نسخة، فالتحديث بيظهر فوراً من غير ما تحتاج تمسح بيانات الموقع. */
+var V = "toyota-v5.1";
+var CORE = [
+  "./", "manifest.json", "icon-192.png", "icon-512.png",
+  "vendor/JsBarcode.all.min.js", "vendor/qrcode.min.js", "vendor/html5-qrcode.min.js", "vendor/exceljs.min.js"
+];
 
 self.addEventListener("install", function (e) {
-  e.waitUntil(caches.open(V).then(function (c) { return c.addAll(CORE); }).then(function () { return self.skipWaiting(); }));
+  e.waitUntil(caches.open(V).then(function (c) {
+    // كل ملف لوحده: لو واحد ناقص (زي أيقونة) باقي الأوفلاين يفضل شغال
+    return Promise.all(CORE.map(function (u) { return c.add(u).catch(function () {}); }));
+  }).then(function () { return self.skipWaiting(); }));
 });
 self.addEventListener("activate", function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
@@ -13,10 +20,7 @@ self.addEventListener("activate", function (e) {
 self.addEventListener("fetch", function (e) {
   var r = e.request;
   if (r.method !== "GET") return;
-  var u = new URL(r.url);
-  // التفعيل والسحابة (جوجل): مفيش كاش ولا تدخّل أبداً
-  if (u.hostname === "script.google.com" || u.hostname.endsWith("googleusercontent.com") || u.hostname.endsWith("google.com")) return;
-  if (r.mode === "navigate") {           // الصفحة الرئيسية: النت الأول، الكاش احتياطي
+  if (r.mode === "navigate") {           // الصفحة الرئيسية: النت أولاً، الكاش احتياطي
     e.respondWith(fetch(r).then(function (res) {
       if (res && res.ok) { var cp = res.clone(); caches.open(V).then(function (c) { c.put("./", cp); }); }
       return res;
