@@ -1,5 +1,5 @@
 /**
- * QR NQAL v12.1 - نظام التفعيل والمستخدمين (Apps Script)
+ * QR NQAL v12.3 - نظام التفعيل والمستخدمين (Apps Script)
  * ====================================================
  * - التطبيق بيكلّم السيرفر ده عن طريق iframe مخفي + postMessage (الأساسي)، وJSONP احتياطي.
  *   الطلب:  ?action=...&mode=iframe&nonce=...&device=...
@@ -32,10 +32,10 @@ var LIC_HEAD = ["code", "company", "phone", "email", "max_devices", "expires", "
 var USR_HEAD = ["code", "username", "password", "name", "role", "active"];
 var GEN = "تواصل مع المسؤول";
 var TOKEN_DAYS = 30, MAX_FAILS = 5, LOCK_SEC = 600;
-var VERSION = "12.1";
+var VERSION = "12.3";
 var SHEET_ID = "1HG0AsZT61zC8tDNTyrM8es1nbnYjJTMrunWkUbcCPvI";   // بيتستخدم بس لو السكربت مش مربوط بالشيت
 
-function setup() { licSheet_(); sheet_(SH_USR, USR_HEAD); }
+function setup() { licSheet_(); sheet_(SH_USR, USR_HEAD); refreshUsersView(); }
 
 function doGet(e) {
   var p = (e && e.parameter) || {};
@@ -246,7 +246,7 @@ function login_(p) {
   if (!licOk_(lic)) return { ok: false, reason: GEN };
   clearFail_(k);
   if (!deviceOk_(lic, p.device, p.dname, u.name, true)) return DEVFULL_(lic);
-  if (String(u.pw).indexOf("h1$") !== 0) u.sh.getRange(u.row, 3).setValue(hashPw_(cred));   // ترقية الباسورد القديم
+  // الباسورد المكتوب عادي في الشيت بيفضل ظاهر (مش بيتشفّر تلقائي) عشان تقدر تغيّره بإيدك
   return sessionOut_(u, lic);
 }
 
@@ -296,6 +296,7 @@ function coUser_(p) {
     else if (op === "active") t.sh.getRange(t.row, 6).setValue(bool_(p.active));
     else if (op === "role") t.sh.getRange(t.row, 5).setValue(role_(p.role));
     else return { ok: false, reason: "بيانات غير صحيحة" };
+    refreshUsersView();
     return { ok: true };
   } finally { try { lock.releaseLock(); } catch (e) {} }
 }
@@ -343,6 +344,7 @@ function createUser_(p) {
     if (used >= lic.max) return { ok: false, reason: "وصلت للحد الأقصى (" + lic.max + " مستخدمين)" };
     all.sh.appendRow([code, un, hashPw_(cred), name, role, true]);
     var nu = { username: un, name: name, role: role, code: code };
+    refreshUsersView();
     return bootstrap ? sessionOut_(nu, lic) : { ok: true, user: { username: un, name: name, role: role } };
   } finally { try { lock.releaseLock(); } catch (e) {} }
 }
@@ -378,6 +380,7 @@ function updateUser_(p) {
     if (p.name !== undefined) { var nm = String(p.name).trim().slice(0, 60); if (nm) t.sh.getRange(t.row, 4).setValue(nm); }
     t.sh.getRange(t.row, 5).setValue(newRole);
     t.sh.getRange(t.row, 6).setValue(newActive);
+    refreshUsersView();
     return { ok: true };
   } finally { try { lock.releaseLock(); } catch (e) {} }
 }
@@ -391,6 +394,7 @@ function deleteUser_(p) {
     if (!t || t.code !== a.lic.code) return { ok: false, reason: GEN };
     if (t.username === a.u.username) return { ok: false, reason: "مينفعش تحذف نفسك" };
     t.sh.deleteRow(t.row);
+    refreshUsersView();
     return { ok: true };
   } finally { try { lock.releaseLock(); } catch (e) {} }
 }
@@ -610,11 +614,58 @@ function diagLimit() {
   Logger.log("اللي السكربت بيقراه: max = " + (lic ? lic.max : "الكود مش لاقيه") + (lic ? " (الصف " + lic.row + ")" : ""));
 }
 
+/* ---------- ورقة "عرض المستخدمين": كل شركة وتحتها مستخدميها (للقراءة بس، بتتحدّث لوحدها) ----------
+ * للتعديل: افتح ورقة users نفسها. غيّر role (manager/worker) أو active (TRUE/FALSE)، أو امسح الصف لحذف المستخدم.
+ * كلمة السر بتتغيّر من القائمة 🔑 QR NQAL ← إعادة تعيين كلمة سر. */
+var SH_VIEW = "عرض المستخدمين";
+function pwShow_(u) { var p = String(u.pw == null ? "" : u.pw); return (!p || p.indexOf("h1$") === 0) ? "🔒 مشفّرة (غيّرها من القائمة)" : p; }
+function refreshUsersView() {
+  try {
+    var lics = licSheet_(), n = lics.getLastRow(), v = n > 1 ? lics.getRange(2, 1, n - 1, 8).getValues() : [];
+    var users = usersAll_().list, rows = [], known = {};
+    v.forEach(function (l) {
+      var code = norm_(l[0]); if (!code) return; known[code] = 1;
+      var mine = users.filter(function (u) { return u.code === code; });
+      var devs = String(l[7] || "").split(",").filter(function (x) { return x.trim(); }).length;
+      var head = "🏢 " + (l[1] || "(بدون اسم)") + " — " + code + " | مستخدمين " + mine.length + "/" + (parseInt(l[4], 10) || 1) + " | أجهزة " + devs + "/" + (parseInt(l[4], 10) || 1);
+      rows.push([head, "", "", "", "", ""]);
+      if (!mine.length) rows.push(["", "(مفيش مستخدمين)", "", "", "", ""]);
+      mine.forEach(function (u) { rows.push(["", u.username, u.name, u.role === "manager" ? "مدير" : "عامل", u.active ? "فعّال" : "موقوف", pwShow_(u)]); });
+    });
+    var orphan = users.filter(function (u) { return !known[u.code]; });
+    if (orphan.length) {
+      rows.push(["⚠ مستخدمين على كود مش موجود في licenses", "", "", "", "", ""]);
+      orphan.forEach(function (u) { rows.push(["", u.username, u.name, u.role === "manager" ? "مدير" : "عامل", (u.active ? "فعّال" : "موقوف") + " | الكود: " + u.code, pwShow_(u)]); });
+    }
+    var sh = ss_().getSheetByName(SH_VIEW) || ss_().insertSheet(SH_VIEW);
+    sh.clear();
+    sh.getRange(1, 1, 1, 6).setValues([["الشركة", "اسم المستخدم", "الاسم", "الصلاحية", "الحالة", "كلمة السر"]]).setFontWeight("bold").setBackground("#e8eaf6");
+    if (rows.length) sh.getRange(2, 1, rows.length, 6).setNumberFormat("@").setValues(rows);
+    rows.forEach(function (r, i) { if (r[0]) sh.getRange(i + 2, 1, 1, 6).setFontWeight("bold").setBackground("#f1f3f4"); });
+    sh.setFrozenRows(1); sh.setColumnWidth(1, 380); sh.setColumnWidth(2, 140); sh.setColumnWidth(3, 160); sh.setColumnWidth(6, 220);
+  } catch (e) { Logger.log("refreshUsersView: " + e); }
+}
+function resetPasswordUi() {
+  var ui = SpreadsheetApp.getUi();
+  var r1 = ui.prompt("إعادة تعيين كلمة سر", "اسم المستخدم:", ui.ButtonSet.OK_CANCEL); if (r1.getSelectedButton() !== ui.Button.OK) return;
+  var un = low_(r1.getResponseText()), u = findUser_(un);
+  if (!u) { ui.alert("المستخدم مش موجود: " + un); return; }
+  var r2 = ui.prompt("كلمة السر الجديدة للمستخدم " + un, "6 حروف على الأقل:", ui.ButtonSet.OK_CANCEL); if (r2.getSelectedButton() !== ui.Button.OK) return;
+  var pw = r2.getResponseText();
+  if (pw.length < 6) { ui.alert("كلمة السر 6 حروف على الأقل"); return; }
+  u.sh.getRange(u.row, 3).setNumberFormat("@").setValue(pw);   // بتتخزّن ظاهرة في الشيت
+  u.sh.getRange(u.row, 6).setValue(true);
+  refreshUsersView();
+  ui.alert("تم تغيير كلمة سر " + un + " (ظاهرة في ورقة users)");
+}
+
 /* ---------- توليد كود تفعيل لعميل جديد ---------- */
 function onOpen() {
   try {
     SpreadsheetApp.getUi().createMenu("🔑 QR NQAL")
       .addItem("➕ إنشاء كود تفعيل جديد", "newLicenseUi")
+      .addItem("👥 تحديث عرض المستخدمين", "refreshUsersView")
+      .addItem("🔑 إعادة تعيين كلمة سر مستخدم", "resetPasswordUi")
       .addItem("🔍 فحص الاتصال", "diagUi")
       .addToUi();
   } catch (e) {}
