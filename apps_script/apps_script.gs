@@ -1,5 +1,5 @@
 /**
- * QR NQAL v7 - نظام التفعيل والمستخدمين (Apps Script)
+ * QR NQAL v12 - نظام التفعيل والمستخدمين (Apps Script)
  * ====================================================
  * - التطبيق بيكلّم السيرفر ده عن طريق iframe مخفي + postMessage (الأساسي)، وJSONP احتياطي.
  *   الطلب:  ?action=...&mode=iframe&nonce=...&device=...
@@ -20,8 +20,9 @@
  *
  * الورقتين:
  *   licenses: code | company | phone | email | max_devices | expires | active | devices
- *     max_devices = أقصى عدد مستخدمين للشركة (مدير + موظفين، يعني 3 = مدير + 2 موظف).
- *     devices     = بيتملا لوحده بمعرّفات الأجهزة اللي دخلت بالكود (للمتابعة بس).
+ *     email = إيميل المدير (بيسجّله المدير من التطبيق). الجرد بيتبعت له بإيميل مع ملف CSV.
+ *     max_devices = أقصى عدد أجهزة للشركة، وأقصى عدد مستخدمين كمان (يعني 3 = 3 أجهزة بس).
+ *     devices     = معرّفات الأجهزة المسموحة (بتتملا لوحدها). عشان تفضّي مكان جهاز: امسح معرّفه من الخلية (أو امسح الخلية كلها).
  *   users:    code | username | password | name | role | active   (بتتملا من التطبيق)
  *
  * أمان: الباسورد مُشفّر، التوكن موقّع، 5 محاولات غلط = قفل 10 دقايق، والأكواد الجديدة عشوائية.
@@ -31,7 +32,7 @@ var LIC_HEAD = ["code", "company", "phone", "email", "max_devices", "expires", "
 var USR_HEAD = ["code", "username", "password", "name", "role", "active"];
 var GEN = "تواصل مع المسؤول";
 var TOKEN_DAYS = 30, MAX_FAILS = 5, LOCK_SEC = 600;
-var VERSION = "7";
+var VERSION = "12";
 var SHEET_ID = "1HG0AsZT61zC8tDNTyrM8es1nbnYjJTMrunWkUbcCPvI";   // بيتستخدم بس لو السكربت مش مربوط بالشيت
 
 function setup() { licSheet_(); sheet_(SH_USR, USR_HEAD); }
@@ -56,12 +57,16 @@ function run_(p, body) {
       case "ping":        r = ping_(); break;
       case "check_code":  r = checkCode_(p); break;
       case "login":       r = login_(p); break;
+      case "code_login":  r = codeLogin_(p); break;
       case "create_user": r = createUser_(p); break;
       case "session":     r = session_(p); break;
       case "list_users":  r = listUsers_(p); break;
       case "update_user": r = updateUser_(p); break;
       case "delete_user": r = deleteUser_(p); break;
       case "sync_info":   r = syncInfo_(p); break;
+      case "set_email":   r = setEmail_(p); break;
+      case "list_devices": r = listDevices_(p); break;
+      case "remove_device": r = removeDevice_(p); break;
       case "sync":        r = sync_(body || {}); break;
       default:            r = { ok: false, reason: GEN };
     }
@@ -223,7 +228,8 @@ function checkCode_(p) {
   var lic = findLic_(p.code);
   if (!licOk_(lic)) { addFail_("cc", LOCK_SEC); return { ok: false, reason: GEN }; }
   var mine = usersAll_().list.filter(function (u) { return u.code === lic.code; });
-  return { ok: true, company: lic.company, hasManager: mine.some(function (u) { return u.role === "manager"; }), users: mine.length, max: lic.max };
+  return { ok: true, company: lic.company, hasManager: mine.some(function (u) { return u.role === "manager"; }), users: mine.length, max: lic.max,
+    list: mine.map(function (u) { return { username: u.username, name: u.name, role: u.role, active: u.active }; }) };
 }
 
 function login_(p) {
@@ -236,14 +242,34 @@ function login_(p) {
   var lic = findLic_(u.code);
   if (!licOk_(lic)) return { ok: false, reason: GEN };
   clearFail_(k);
-  noteDevice_(lic, p.device);
+  if (!deviceOk_(lic, p.device, p.dname, u.name, true)) return DEVFULL_(lic);
   if (String(u.pw).indexOf("h1$") !== 0) u.sh.getRange(u.row, 3).setValue(hashPw_(cred));   // ترقية الباسورد القديم
+  return sessionOut_(u, lic);
+}
+
+/* دخول بكود الشركة: صاحب الكود يختار أي مستخدم (موظف أو مدير) ويحط له كلمة سر جديدة ويدخل بيه.
+ * بيرجّع الحساب لو الجهاز اتشال أو الباسورد اتنسى، من غير ما يتعمل مدير جديد. */
+function codeLogin_(p) {
+  if (failCount_("cl") >= 40) return { ok: false, reason: GEN };
+  var lic = findLic_(p.code), un = low_(p.username), cred = String(p.cred || "");
+  if (!licOk_(lic) || !un || !/^[a-f0-9]{64}$/.test(cred)) { addFail_("cl", LOCK_SEC); return { ok: false, reason: GEN }; }
+  var u, lock = LockService.getScriptLock(); lock.waitLock(15000);
+  try {
+    u = findUser_(un);
+    if (!u || u.code !== lic.code) { addFail_("cl", LOCK_SEC); return { ok: false, reason: GEN }; }
+    u.sh.getRange(u.row, 3).setValue(hashPw_(cred));
+    u.sh.getRange(u.row, 6).setValue(true);
+    clearFail_("f:" + un);
+  } finally { try { lock.releaseLock(); } catch (e) {} }
+  if (!deviceOk_(lic, p.device, p.dname, u.name, true)) return DEVFULL_(lic);
   return sessionOut_(u, lic);
 }
 
 function session_(p) {
   var a = auth_(p.token, false);
-  return a ? sessionOut_(a.u, a.lic) : RELOGIN;
+  if (!a) return RELOGIN;
+  if (!deviceOk_(a.lic, p.device, p.dname, a.u.name, false)) return { ok: false, reason: "الجهاز ده اتشال من الشركة. سجّل دخول تاني.", relogin: true };
+  return sessionOut_(a.u, a.lic);
 }
 
 function createUser_(p) {
@@ -264,12 +290,12 @@ function createUser_(p) {
       lic = a.lic; code = lic.code; role = role_(p.role);
     }
     var all = usersAll_();
+    if (bootstrap && !deviceOk_(lic, p.device, p.dname, name, true)) return DEVFULL_(lic);
     if (all.list.some(function (u) { return u.username === un; })) return { ok: false, reason: "اسم المستخدم مستخدم، اختار غيره" };
     var used = all.list.filter(function (u) { return u.code === code; }).length;
     if (used >= lic.max) return { ok: false, reason: "وصلت للحد الأقصى (" + lic.max + " مستخدمين)" };
     all.sh.appendRow([code, un, hashPw_(cred), name, role, true]);
     var nu = { username: un, name: name, role: role, code: code };
-    if (bootstrap) noteDevice_(lic, p.device);
     return bootstrap ? sessionOut_(nu, lic) : { ok: true, user: { username: un, name: name, role: role } };
   } finally { try { lock.releaseLock(); } catch (e) {} }
 }
@@ -279,7 +305,7 @@ function listUsers_(p) {
   if (!a) return RELOGIN;
   var list = usersAll_().list.filter(function (u) { return u.code === a.lic.code; })
     .map(function (u) { return { username: u.username, name: u.name, role: u.role, active: u.active }; });
-  return { ok: true, users: list, max: a.lic.max, me: a.u.username };
+  return { ok: true, users: list, max: a.lic.max, me: a.u.username, email: licEmail_(a.lic) };
 }
 
 function activeManagersExcept_(code, un) {
@@ -323,25 +349,113 @@ function deleteUser_(p) {
 }
 
 /* ---------- المزامنة (كتابة بس، التطبيق ما بيقراش الشيت) ---------- */
+function licEmail_(lic) { try { return String(lic.sh.getRange(lic.row, 4).getValue() || "").trim(); } catch (e) { return ""; } }
+function setEmail_(p) {
+  var a = auth_(p.token, true);
+  if (!a) return RELOGIN;
+  var em = String(p.email || "").trim().toLowerCase();
+  if (em && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]{2,}$/.test(em)) return { ok: false, reason: "الإيميل مش صحيح" };
+  a.lic.sh.getRange(a.lic.row, 4).setNumberFormat("@").setValue(em);
+  return { ok: true, email: em };
+}
+// الإرسال: النقل في ورقة لوحده والجرد في ورقة لوحده. والجرد بس بيتبعت بإيميل للمدير (لازم يكون سجّل إيميله).
+var HEAD_N = ["وقت الإرسال", "الموظف", "اسم المستخدم", "الباركود", "الوقت", "التاريخ", "المعرّف", "المكان"];
+var HEAD_J = ["وقت الإرسال", "الموظف", "اسم المستخدم", "الباركود", "العدد", "المكان", "الوقت", "التاريخ", "المعرّف"];
+function writeKind_(code, un, head, tabName, rows) {
+  var sh = sheet_(tabName + "_" + code.replace(/[^A-Z0-9\-_]/g, ""), head), keep = [];
+  if (sh.getLastRow() > 1) keep = sh.getRange(2, 1, sh.getLastRow() - 1, head.length).getValues().filter(function (r) { return String(r[2]) !== un; });
+  var all = [head].concat(keep, rows);
+  sh.clearContents();
+  sh.getRange(1, 1, all.length, head.length).setValues(all);
+  sh.setFrozenRows(1);
+}
+/* ---- ملف Excel (xlsx) بنبنيه بإيدينا بدون أي صلاحيات زيادة: ملفات XML جوه zip ---- */
+function xe_(v) { return String(v == null ? "" : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+function colL_(i) { return String.fromCharCode(65 + i); }
+function fileSafe_(v) { return String(v || "").replace(/[\\\/:*?"<>|\[\]\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40) || "موظف"; }
+function xlsxParts_(sheetName, head, rows, totalCol) {     // rows: مصفوفة صفوف (نص أو رقم). totalCol: رقم العمود اللي يتجمع (أو -1)
+  var X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
+  function cell(r, c, v, st) {
+    var ref = colL_(c) + r;
+    if (typeof v === "number") return '<c r="' + ref + '"' + (st ? ' s="' + st + '"' : "") + '><v>' + v + "</v></c>";
+    return '<c r="' + ref + '" t="inlineStr"' + (st ? ' s="' + st + '"' : "") + "><is><t xml:space=\"preserve\">" + xe_(v) + "</t></is></c>";
+  }
+  var sd = '<row r="1">' + head.map(function (h, c) { return cell(1, c, h, 1); }).join("") + "</row>";
+  rows.forEach(function (row, i) { sd += '<row r="' + (i + 2) + '">' + row.map(function (v, c) { return cell(i + 2, c, v, 0); }).join("") + "</row>"; });
+  var last = rows.length + 1;
+  if (totalCol >= 0 && rows.length) {
+    var tot = 0; rows.forEach(function (r) { tot += Number(r[totalCol]) || 0; });
+    var tr = last + 1, cs = "";
+    for (var c = 0; c < head.length; c++) {
+      if (c === 0) cs += cell(tr, c, "الإجمالي", 2);
+      else if (c === totalCol) cs += '<c r="' + colL_(c) + tr + '" s="2"><f>SUM(' + colL_(c) + "2:" + colL_(c) + last + ")</f><v>" + tot + "</v></c>";
+      else cs += cell(tr, c, "", 2);
+    }
+    sd += '<row r="' + tr + '">' + cs + "</row>";
+  }
+  var widths = [26, 10, 18, 12, 14, 24], cols = head.map(function (h, c) { return '<col min="' + (c + 1) + '" max="' + (c + 1) + '" width="' + (widths[c] || 16) + '" customWidth="1"/>'; }).join("");
+  var sheet = X + "<worksheet " + NS + '><sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>' + cols + "</cols><sheetData>" + sd + "</sheetData></worksheet>";
+  var styles = X + "<styleSheet " + NS + '><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>' +
+    '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF16A34A"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE5E7EB"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+    '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+    '<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center"/></xf><xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  var nm = xe_(String(sheetName).replace(/[\\\/:*?\[\]]/g, " ").slice(0, 31) || "جرد");
+  return [
+    ["[Content_Types].xml", X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+    ["_rels/.rels", X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ["xl/workbook.xml", X + "<workbook " + NS + ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="' + nm + '" sheetId="1" r:id="rId1"/></sheets></workbook>'],
+    ["xl/_rels/workbook.xml.rels", X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+    ["xl/styles.xml", styles],
+    ["xl/worksheets/sheet1.xml", sheet]
+  ];
+}
+function xlsxBlob_(fileName, sheetName, head, rows, totalCol) {
+  var blobs = xlsxParts_(sheetName, head, rows, totalCol).map(function (p) { return Utilities.newBlob(p[1], "application/xml", p[0]); });
+  return Utilities.zip(blobs, fileName).setName(fileName).setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+}
+function mailJard_(to, lic, a, rows) {
+  var total = 0;
+  rows.forEach(function (r) { total += Number(r.qty) || 0; });
+  var tz = Session.getScriptTimeZone(), now = new Date(), d = Utilities.formatDate(now, tz, "yyyy-MM-dd HH:mm");
+  var fname = "جرد - " + fileSafe_(a.u.name) + " - " + Utilities.formatDate(now, tz, "yyyy-MM-dd HH-mm") + ".xlsx";
+  var data = rows.map(function (r) { return [String(r.code == null ? "" : r.code), Number(r.qty) || 0, String(r.loc == null ? "" : r.loc), String(r.time == null ? "" : r.time), String(r.date == null ? "" : r.date)]; });
+  var xl = xlsxBlob_(fname, fileSafe_(a.u.name), ["الباركود", "العدد", "المكان", "الوقت", "التاريخ"], data, 1);
+  var tr = rows.slice(0, 100).map(function (r) {
+    return "<tr><td>" + esc_(r.code) + "</td><td>" + (Number(r.qty) || 0) + "</td><td>" + esc_(r.loc) + "</td><td>" + esc_(r.time) + "</td><td>" + esc_(r.date) + "</td></tr>";
+  }).join("");
+  var html = '<div dir="rtl" style="font-family:Arial,sans-serif"><h3>📋 جرد جديد - ' + esc_(lic.company) + "</h3><p>الموظف: <b>" + esc_(a.u.name) + "</b> (" + esc_(a.u.username) + ")<br>الوقت: " + d +
+    "<br>عدد الأصناف: <b>" + rows.length + "</b> | إجمالي العدد: <b>" + total + "</b></p>" +
+    '<p>📎 الملف المرفق (Excel باسم الموظف) فيه كل الأصناف.</p><table border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse"><tr style="background:#eee"><th>الباركود</th><th>العدد</th><th>المكان</th><th>الوقت</th><th>التاريخ</th></tr>' +
+    tr + "</table>" + (rows.length > 100 ? "<p>(أول 100 صنف هنا، والباقي في ملف Excel)</p>" : "") + "</div>";
+  MailApp.sendEmail({ to: to, subject: "جرد " + a.u.name + " - " + lic.company + " - " + d, htmlBody: html, attachments: [xl] });
+}
+function esc_(v) { return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+function authorizeMail() { MailApp.getRemainingDailyQuota(); Logger.log("الصلاحية تمام. الحصة اليومية المتبقية: " + MailApp.getRemainingDailyQuota()); }
+
 function sync_(body) {
   var a = auth_(body.token, false);
   if (!a) return RELOGIN;
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
-    var code = a.lic.code, un = a.u.username;
-    var n = Array.isArray(body.n) ? body.n.slice(0, 5000) : [], j = Array.isArray(body.j) ? body.j.slice(0, 5000) : [];
-    var head = ["وقت الإرسال", "الموظف", "اسم المستخدم", "التطبيق", "الباركود", "العدد", "المكان", "الوقت", "التاريخ", "المعرّف"];
-    var sh = sheet_("data_" + code.replace(/[^A-Z0-9\-_]/g, ""), head);
-    var keep = [];
-    if (sh.getLastRow() > 1) keep = sh.getRange(2, 1, sh.getLastRow() - 1, head.length).getValues().filter(function (r) { return String(r[2]) !== un; });
-    var now = new Date(), rows = [];
-    n.forEach(function (r) { rows.push([now, a.u.name, un, "نقل", cellSafe_(r.code), "", "", cellSafe_(r.time), cellSafe_(r.date), cellSafe_(r.id)]); });
-    j.forEach(function (r) { rows.push([now, a.u.name, un, "جرد", cellSafe_(r.code), Number(r.qty) || 0, cellSafe_(r.loc), cellSafe_(r.time), cellSafe_(r.date), cellSafe_(r.id)]); });
-    var all = [head].concat(keep, rows);
-    sh.clearContents();
-    sh.getRange(1, 1, all.length, head.length).setValues(all);
-    sh.setFrozenRows(1);
-    PropertiesService.getScriptProperties().setProperty("sync:" + code + ":" + un, JSON.stringify({ sid: String(body.sid || ""), at: Date.now(), n: n.length, j: j.length }));
+    var code = a.lic.code, un = a.u.username, kind = String(body.kind || "");
+    var doN = kind !== "j", doJ = kind !== "n";
+    var n = (doN && Array.isArray(body.n)) ? body.n.slice(0, 5000) : [], j = (doJ && Array.isArray(body.j)) ? body.j.slice(0, 5000) : [];
+    var info = { sid: String(body.sid || ""), at: Date.now(), kind: kind, n: n.length, j: j.length, mail: "" };
+    var email = licEmail_(a.lic);
+    if (doJ && j.length && !email) {                    // الجرد لازم المدير يكون سجّل إيميله
+      info.mail = "no_email";
+      PropertiesService.getScriptProperties().setProperty("sync:" + code + ":" + un, JSON.stringify(info));
+      return { ok: false, reason: "المدير لازم يسجّل إيميله الأول" };
+    }
+    var now = new Date(), nr = [], jr = [];
+    n.forEach(function (r) { nr.push([now, a.u.name, un, cellSafe_(r.code), cellSafe_(r.time), cellSafe_(r.date), cellSafe_(r.id), cellSafe_(r.loc)]); });
+    j.forEach(function (r) { jr.push([now, a.u.name, un, cellSafe_(r.code), Number(r.qty) || 0, cellSafe_(r.loc), cellSafe_(r.time), cellSafe_(r.date), cellSafe_(r.id)]); });
+    if (doN) writeKind_(code, un, HEAD_N, "نقل", nr);
+    if (doJ) writeKind_(code, un, HEAD_J, "جرد", jr);
+    if (doJ && j.length) {
+      try { mailJard_(email, a.lic, a, j); info.mail = "sent"; } catch (err) { info.mail = "fail"; console.error(String(err)); }
+    }
+    PropertiesService.getScriptProperties().setProperty("sync:" + code + ":" + un, JSON.stringify(info));
     return { ok: true };
   } finally { try { lock.releaseLock(); } catch (e) {} }
 }
@@ -349,21 +463,89 @@ function syncInfo_(p) {
   var a = auth_(p.token, false);
   if (!a) return RELOGIN;
   var v = PropertiesService.getScriptProperties().getProperty("sync:" + a.lic.code + ":" + a.u.username);
-  return { ok: true, info: v ? JSON.parse(v) : null };
+  return { ok: true, info: v ? JSON.parse(v) : null, mailSet: !!licEmail_(a.lic) };
 }
 
 /* ---------- الأجهزة ---------- */
-// بنسجّل معرّف كل جهاز دخل بالكود في عمود devices (للمتابعة بس، الحد الفعلي هو max_devices = عدد المستخدمين)
-function noteDevice_(lic, dev) {
-  dev = String(dev || "");
-  if (!lic || !/^[A-Za-z0-9_-]{4,40}$/.test(dev)) return;
+// الحد الأقصى لعدد الأجهزة = max_devices. كل جهاز له معرّف بيتسجّل في عمود devices أول ما يدخل بنجاح.
+// لو العدد اكتمل، أي جهاز جديد بيترفض. لتفضية مكان: امسح معرّف الجهاز من الخلية في الشيت.
+function devList_(lic) {
+  return String(lic.sh.getRange(lic.row, 8).getValue() || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean);
+}
+function devMeta_(code) {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty("dn:" + code) || "{}"); } catch (e) { return {}; }
+}
+function devMetaSave_(code, m) { PropertiesService.getScriptProperties().setProperty("dn:" + code, JSON.stringify(m)); }
+function noteMeta_(code, dev, name, user) {          // اسم الجهاز + آخر مستخدم + آخر دخول (للعرض بس)
   try {
-    var cell = lic.sh.getRange(lic.row, 8);
-    var cur = String(cell.getValue() || "").split(",").map(function (x) { return x.trim(); }).filter(Boolean);
-    if (cur.indexOf(dev) >= 0) return;
-    cur.push(dev); if (cur.length > 30) cur = cur.slice(-30);
-    cell.setNumberFormat("@").setValue(cur.join(","));
+    var m = devMeta_(code), o = m[dev], now = Date.now();
+    var nn = String(name || "").slice(0, 40), uu = String(user || "").slice(0, 40);
+    if (o && o.n === nn && o.u === uu && now - o.t < 1800000) return;
+    m[dev] = { n: nn, u: uu, t: now };
+    devMetaSave_(code, m);
   } catch (e) {}
+}
+// reg=true (الدخول): بيسجّل الجهاز لو فيه مكان. reg=false (فتح جلسة محفوظة): بيقبل الأجهزة المسجّلة بس.
+function deviceOk_(lic, dev, name, user, reg) {
+  dev = String(dev || "");
+  if (!lic || !/^[A-Za-z0-9_-]{4,40}$/.test(dev)) return false;
+  var lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    var cur = devList_(lic);
+    if (cur.indexOf(dev) < 0) {
+      if (!reg || cur.length >= lic.max) return false;
+      cur.push(dev);
+      lic.sh.getRange(lic.row, 8).setNumberFormat("@").setValue(cur.join(","));
+    }
+    noteMeta_(lic.code, dev, name, user);
+    return true;
+  } finally { try { lock.releaseLock(); } catch (e) {} }
+}
+function listDevices_(p) {
+  var a = auth_(p.token, true);
+  if (!a) return RELOGIN;
+  var meta = devMeta_(a.lic.code);
+  var list = devList_(a.lic).map(function (id) { var m = meta[id] || {}; return { id: id, name: m.n || "", user: m.u || "", last: m.t || 0 }; });
+  return { ok: true, devices: list, max: a.lic.max };
+}
+function removeDevice_(p) {
+  var lock = LockService.getScriptLock(); lock.waitLock(15000);
+  try {
+    var a = auth_(p.token, true);
+    if (!a) return RELOGIN;
+    var id = String(p.target || "");
+    if (!/^[A-Za-z0-9_-]{4,40}$/.test(id)) return { ok: false, reason: "بيانات غير صحيحة" };
+    var cur = devList_(a.lic), nx = cur.filter(function (x) { return x !== id; });
+    if (nx.length === cur.length) return { ok: false, reason: "الجهاز ده مش موجود" };
+    a.lic.sh.getRange(a.lic.row, 8).setNumberFormat("@").setValue(nx.join(","));
+    var m = devMeta_(a.lic.code); delete m[id]; devMetaSave_(a.lic.code, m);
+    return { ok: true };
+  } finally { try { lock.releaseLock(); } catch (e) {} }
+}
+function DEVFULL_(lic) {
+  return { ok: false, reason: "وصلت للحد الأقصى للأجهزة (" + lic.max + "). كلّم المسؤول عشان يفضّي مكان.", devlimit: true };
+}
+
+
+/* ---------- أدوات إصلاح الحسابات (بتتشغّل من محرر السكربت بس، مش من التطبيق) ----------
+ * usersReport(): بتعرض كل المستخدمين مقسّمين حسب كود الشركة (عشان تلاقي لو مدير اتعمل على كود غلط).
+ * runFix(): عدّل القيم في FIX تحت وشغّلها. بترجّع مستخدم لكود الشركة الصح، وتغيّر كلمة سره، وتخليه مدير/فعّال.
+ */
+var FIX = { username: "", code: "", password: "", manager: true };
+function usersReport() {
+  var u = usersAll_().list, by = {};
+  u.forEach(function (x) { (by[x.code || "(فاضي)"] = by[x.code || "(فاضي)"] || []).push(x.username + " [" + x.role + (x.active ? "" : " - موقوف") + "]"); });
+  var out = Object.keys(by).map(function (k) { return k + " (" + by[k].length + "): " + by[k].join(", "); }).join("\n");
+  Logger.log(out || "مفيش مستخدمين"); return out;
+}
+function runFix() {
+  var un = low_(FIX.username), u = findUser_(un);
+  if (!u) { Logger.log("المستخدم مش موجود: " + un); return; }
+  if (FIX.code) { if (!findLic_(FIX.code)) { Logger.log("كود الشركة مش موجود في ورقة التراخيص: " + FIX.code); return; } u.sh.getRange(u.row, 1).setValue(norm_(FIX.code)); }
+  if (FIX.password) { u.sh.getRange(u.row, 3).setValue(hashPw_(sha_("jn1:" + un + ":" + FIX.password))); }
+  if (FIX.manager) u.sh.getRange(u.row, 5).setValue("manager");
+  u.sh.getRange(u.row, 6).setValue(true);
+  Logger.log("تم إصلاح المستخدم " + un + (FIX.code ? " (الكود: " + norm_(FIX.code) + ")" : "") + (FIX.password ? " + كلمة سر جديدة" : ""));
 }
 
 /* ---------- توليد كود تفعيل لعميل جديد ---------- */
