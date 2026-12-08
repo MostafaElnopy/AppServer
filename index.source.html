@@ -121,7 +121,6 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
     <h2>🔐 تسجيل الدخول</h2>
     <div class="seg"><button id="atM" type="button">🏢 دخول بكود الشركة</button><button id="atE" type="button" class="on">👤 دخول موظف</button></div>
     <div id="paE">
-      <input id="ec" placeholder="كود الشركة (لو الاسم مكرر في أكتر من شركة)" autocomplete="off" autocapitalize="characters" spellcheck="false" style="direction:ltr">
       <input id="eu" placeholder="اسم المستخدم" autocomplete="username" autocapitalize="off" spellcheck="false">
       <input id="ep" type="password" placeholder="كلمة السر" autocomplete="current-password">
       <button class="p" id="eGo" style="width:100%">دخول</button>
@@ -228,7 +227,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
   </div>
 </details>
 
-<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 12.6</div></div>
+<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 12.7</div></div>
 
 <div class="ov" id="ov"><div class="box"><p id="ovt"></p><button class="p" id="go" style="width:100%">ابدأ</button></div></div>
 <div class="ov" id="ovn"><div class="box"><p>اكتب اسم الملف</p><input id="fname" autocomplete="off"><div class="row"><button class="p" id="fok">حفظ</button><button id="fcancel">إلغاء</button></div></div></div>
@@ -1050,7 +1049,7 @@ $("mmOk").onclick=async function(){
 };
 function showAuth(msg,good){
   $("auth").style.display="flex";
-  var lu=lsGet("jn_last_user");$("eu").value=lu||"";$("ec").value=lsGet("jn_last_code")||"";$("ep").value="";
+  var lu=lsGet("jn_last_user");$("eu").value=lu||"";$("ep").value="";
   setAuthTab(lu?"E":"M");aErr(msg||"",good);
 }
 function logout(keepUser,msg){
@@ -1087,9 +1086,8 @@ async function doLogin(){
   if(!u||!p){aErr("اكتب اسم المستخدم وكلمة السر");return}
   $("eGo").textContent="جاري الدخول...";aErr("");
   try{
-    var c=$("ec").value.trim().toUpperCase();
-    var r=await call({action:"login",username:u,code:c,cred:await cred(u,p)});
-    if(r&&r.ok){$("ep").value="";if(c)lsSet("jn_last_code",c);startSession(sesFrom(r),true)}else{aErr(r&&r.reason||GEN);if(r&&r.needcode)try{$("ec").focus()}catch(e){}}
+    var r=await call({action:"login",username:u,cred:await cred(u,p)});
+    if(r&&r.ok){$("ep").value="";startSession(sesFrom(r),true)}else aErr(r&&r.reason||GEN);
   }catch(e){aErr(netErr(e))}
   $("eGo").textContent="دخول";
 }

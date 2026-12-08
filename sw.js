@@ -1,5 +1,5 @@
-/* QR NQAL v12.6 - service worker: الصفحة بتتحمّل من النت الأول (عشان التحديثات توصل فوراً)، ولو مفيش نت بتفتح من الكاش. */
-var V = "qrnqal-v12g";
+/* QR NQAL v12.7 - service worker: الصفحة بتتحمّل من النت الأول (عشان التحديثات توصل فوراً)، ولو مفيش نت بتفتح من الكاش. */
+var V = "qrnqal-v12h";
 var CORE = ["./", "manifest.json", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", function (e) {

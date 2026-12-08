@@ -1,5 +1,5 @@
 /**
- * QR NQAL v12.6 - نظام التفعيل والمستخدمين (Apps Script)
+ * QR NQAL v12.7 - نظام التفعيل والمستخدمين (Apps Script)
  * ====================================================
  * - التطبيق بيكلّم السيرفر ده عن طريق iframe مخفي + postMessage (الأساسي)، وJSONP احتياطي.
  *   الطلب:  ?action=...&mode=iframe&nonce=...&device=...
@@ -32,7 +32,7 @@ var LIC_HEAD = ["code", "company", "phone", "email", "max_devices", "expires", "
 var USR_HEAD = ["code", "username", "password", "name", "role", "active"];
 var GEN = "تواصل مع المسؤول";
 var TOKEN_DAYS = 30, MAX_FAILS = 5, LOCK_SEC = 600;
-var VERSION = "12.6";
+var VERSION = "12.7";
 var SHEET_ID = "1HG0AsZT61zC8tDNTyrM8es1nbnYjJTMrunWkUbcCPvI";   // بيتستخدم بس لو السكربت مش مربوط بالشيت
 
 function setup() { licSheet_(); sheet_(SH_USR, USR_HEAD); refreshUsersView(); }
@@ -246,10 +246,10 @@ function login_(p) {
   if (!un || !/^[a-f0-9]{64}$/.test(cred)) return { ok: false, reason: GEN };
   var k = "f:" + un;
   if (failCount_(k) >= MAX_FAILS) return { ok: false, reason: GEN };
-  var named = usersNamed_(un, p.code);
-  if (named.length > 1) return { ok: false, reason: "اسم المستخدم ده موجود في أكتر من شركة. اكتب كود الشركة.", needcode: true };
-  var u = named[0] || null;
-  if (!u || !u.active || !checkPw_(u, cred)) { addFail_(k, LOCK_SEC); return { ok: false, reason: GEN }; }
+  // الاسم ممكن يتكرر بين الشركات: بنختار الحساب اللي كلمة سره تطابق (من غير ما العميل يحس بحاجة)
+  var u = null, named = usersNamed_(un, p.code);
+  for (var i = 0; i < named.length; i++) { if (named[i].active && checkPw_(named[i], cred)) { u = named[i]; break; } }
+  if (!u) { addFail_(k, LOCK_SEC); return { ok: false, reason: GEN }; }
   var lic = findLic_(u.code);
   if (!licOk_(lic)) return { ok: false, reason: GEN };
   clearFail_(k);
