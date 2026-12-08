@@ -142,13 +142,17 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
       </div>
       <div id="mS3" hidden>
         <div class="okline" id="mCo3"></div>
-        <p>اختار المستخدم اللي عايز تدخل بيه (موظف أو مدير)، وحط له كلمة سر جديدة</p>
+        <p style="margin:4px 0">🛠 إدارة الشركة بالكود: كل المديرين والموظفين والأجهزة</p>
+        <div id="cInfo" style="font-size:12px;opacity:.8"></div>
         <div id="mUsers"></div>
         <div id="mPick" hidden>
           <div class="okline" id="mWho"></div>
           <input id="mp3" type="password" placeholder="كلمة سر جديدة (6 حروف على الأقل)" autocomplete="new-password">
           <button class="p" id="mGo3" style="width:100%">تغيير كلمة السر والدخول</button>
         </div>
+        <div id="cDInfo" style="font-size:12px;opacity:.8;margin-top:8px"></div>
+        <div id="cDevs"></div>
+        <button id="cClr" type="button" class="d" style="width:100%;margin-top:6px">🗑 مسح كل الأجهزة</button>
         <button id="mBack3" type="button" style="width:100%;margin-top:8px">رجوع</button>
       </div>
     </div>
@@ -223,7 +227,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
   </div>
 </details>
 
-<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 12</div></div>
+<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 12.1</div></div>
 
 <div class="ov" id="ov"><div class="box"><p id="ovt"></p><button class="p" id="go" style="width:100%">ابدأ</button></div></div>
 <div class="ov" id="ovn"><div class="box"><p>اكتب اسم الملف</p><input id="fname" autocomplete="off"><div class="row"><button class="p" id="fok">حفظ</button><button id="fcancel">إلغاء</button></div></div></div>
@@ -1097,7 +1101,7 @@ async function mCheck(){
   try{
     var r=await call({action:"check_code",code:c});
     if(!r||!r.ok)aErr(GEN);
-    else if(r.hasManager){pendCode=c;$("mCo3").textContent="✅ "+(r.company||"الكود صحيح");pickUsers(r.list||[]);mStep(3)}
+    else if(r.hasManager){pendCode=c;$("mCo3").textContent="✅ "+(r.company||"الكود صحيح");pickUsers(r.list||[]);mStep(3);coLoad()}
     else{pendCode=c;$("mCo").textContent="✅ "+(r.company||"الكود صحيح");mStep(2)}
   }catch(e){aErr(netErr(e))}
   $("mChk").textContent="تحقق من الكود";
@@ -1106,14 +1110,49 @@ $("mChk").onclick=mCheck;
 $("mc").onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();mCheck()}};
 $("mBack").onclick=function(){pendCode="";mStep(1);aErr("")};
 var pendUser="";
+function cMsg(t){aErr(t||"")}
+async function coLoad(){
+  try{
+    var r=await call({action:"co_list",code:pendCode});
+    if(!r||!r.ok){cMsg(r&&r.reason||GEN);return}
+    $("mCo3").textContent="✅ "+(r.company||"الكود صحيح");
+    $("cInfo").textContent="المستخدمين: "+r.users.length+" من "+r.max;
+    $("cDInfo").textContent="الأجهزة: "+r.devices.length+" من "+r.max;
+    pickUsers(r.users);cDevs(r.devices);
+  }catch(e){cMsg(netErr(e))}
+}
+async function coDo(params,ask){
+  if(ask&&!confirm(ask))return;
+  try{var r=await call(Object.assign({code:pendCode},params));if(r&&!r.ok)cMsg(r.reason||GEN);else cMsg("")}catch(e){cMsg(netErr(e))}
+  await coLoad();
+}
+function cDevs(list){
+  var box=$("cDevs");box.innerHTML="";
+  if(!list.length){box.textContent="مفيش أجهزة مسجّلة";return}
+  list.forEach(function(d){
+    var row=document.createElement("div"),t=document.createElement("div"),bt=document.createElement("div");
+    row.className="urow";t.className="ut";bt.className="ub";
+    t.textContent=(d.name||"جهاز")+(d.user?" — "+d.user:"")+(d.last?" — آخر دخول "+ago(d.last):"");
+    var b=document.createElement("button");b.className="d";b.textContent="🗑 شيل الجهاز";
+    b.onclick=function(){coDo({action:"co_dev",target:d.id},"شيل الجهاز ده ؟")};
+    bt.appendChild(b);row.appendChild(t);row.appendChild(bt);box.appendChild(row);
+  });
+}
+$("cClr").onclick=function(){coDo({action:"co_dev",target:"*"},"مسح كل الأجهزة المسجّلة؟ كل واحد هيدخل تاني من جهازه ويتسجّل من جديد.")};
+var pendUser="";
 function pickUsers(list){
   var box=$("mUsers");box.innerHTML="";pendUser="";$("mPick").hidden=true;
   if(!list.length){box.textContent="مفيش مستخدمين لسه على الكود ده";return}
   list.forEach(function(u){
-    var b=document.createElement("button");b.type="button";b.style.cssText="width:100%;margin-bottom:6px;text-align:start";
-    b.textContent=(u.role==="manager"?"🏢 ":"👤 ")+u.name+" ("+u.username+") — "+(u.role==="manager"?"مدير":"عامل")+(u.active?"":" — ⏸ موقوف");
-    b.onclick=function(){pendUser=u.username;$("mWho").textContent="الدخول باسم: "+u.name+" ("+u.username+")";$("mPick").hidden=false;$("mp3").value="";aErr("");try{$("mp3").focus()}catch(e){}};
-    box.appendChild(b);
+    var row=document.createElement("div"),t=document.createElement("div"),bt=document.createElement("div");
+    row.className="urow";t.className="ut";bt.className="ub";
+    t.textContent=(u.role==="manager"?"🏢 ":"👤 ")+u.name+" ("+u.username+") — "+(u.role==="manager"?"مدير":"عامل")+(u.active?"":" — ⏸ موقوف");
+    function mk(txt,fn,cls){var b=document.createElement("button");b.type="button";b.textContent=txt;if(cls)b.className=cls;b.onclick=fn;bt.appendChild(b)}
+    mk("🔑 دخول",function(){pendUser=u.username;$("mWho").textContent="الدخول باسم: "+u.name+" ("+u.username+")";$("mPick").hidden=false;$("mp3").value="";aErr("");try{$("mp3").focus()}catch(e){}});
+    mk(u.active?"⏸ إيقاف":"▶ تفعيل",function(){coDo({action:"co_user",op:"active",target:u.username,active:u.active?"false":"true"})});
+    mk(u.role==="manager"?"⬇ عامل":"⬆ مدير",function(){coDo({action:"co_user",op:"role",target:u.username,role:u.role==="manager"?"worker":"manager"})});
+    mk("🗑 حذف",function(){coDo({action:"co_user",op:"delete",target:u.username},"حذف "+u.name+" ("+u.username+") نهائياً؟")},"d");
+    row.appendChild(t);row.appendChild(bt);box.appendChild(row);
   });
 }
 $("mBack3").onclick=function(){pendCode="";pendUser="";mStep(1);aErr("")};
