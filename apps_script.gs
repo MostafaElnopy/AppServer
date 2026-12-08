@@ -1,5 +1,5 @@
 /**
- * QR NQAL v12.3 - نظام التفعيل والمستخدمين (Apps Script)
+ * QR NQAL v12.6 - نظام التفعيل والمستخدمين (Apps Script)
  * ====================================================
  * - التطبيق بيكلّم السيرفر ده عن طريق iframe مخفي + postMessage (الأساسي)، وJSONP احتياطي.
  *   الطلب:  ?action=...&mode=iframe&nonce=...&device=...
@@ -32,7 +32,7 @@ var LIC_HEAD = ["code", "company", "phone", "email", "max_devices", "expires", "
 var USR_HEAD = ["code", "username", "password", "name", "role", "active"];
 var GEN = "تواصل مع المسؤول";
 var TOKEN_DAYS = 30, MAX_FAILS = 5, LOCK_SEC = 600;
-var VERSION = "12.3";
+var VERSION = "12.6";
 var SHEET_ID = "1HG0AsZT61zC8tDNTyrM8es1nbnYjJTMrunWkUbcCPvI";   // بيتستخدم بس لو السكربت مش مربوط بالشيت
 
 function setup() { licSheet_(); sheet_(SH_USR, USR_HEAD); refreshUsersView(); }
@@ -168,11 +168,17 @@ function usersAll_() {
   }
   return { sh: sh, list: out };
 }
-function findUser_(un) {
+// اسم المستخدم بيتكرر بين الشركات عادي: لو معاك الكود بيدوّر جوه الشركة دي بس.
+function findUser_(un, code) {
   un = low_(un); if (!un) return null;
+  code = code ? norm_(code) : "";
   var l = usersAll_().list;
-  for (var i = 0; i < l.length; i++) if (l[i].username === un) return l[i];
+  for (var i = 0; i < l.length; i++) if (l[i].username === un && (!code || l[i].code === code)) return l[i];
   return null;
+}
+function usersNamed_(un, code) {
+  un = low_(un); code = code ? norm_(code) : "";
+  return usersAll_().list.filter(function (u) { return u.username === un && (!code || u.code === code); });
 }
 
 /* ---------- كلمات السر ---------- */
@@ -215,7 +221,7 @@ function readToken_(t) {
 function auth_(token, needManager) {
   var pay = readToken_(token); if (!pay) return null;
   var lic = findLic_(pay.c); if (!licOk_(lic)) return null;
-  var u = findUser_(pay.u);
+  var u = findUser_(pay.u, pay.c);
   if (!u || !u.active || u.code !== norm_(pay.c)) return null;
   if (needManager && u.role !== "manager") return null;
   return { u: u, lic: lic };
@@ -240,12 +246,15 @@ function login_(p) {
   if (!un || !/^[a-f0-9]{64}$/.test(cred)) return { ok: false, reason: GEN };
   var k = "f:" + un;
   if (failCount_(k) >= MAX_FAILS) return { ok: false, reason: GEN };
-  var u = findUser_(un);
+  var named = usersNamed_(un, p.code);
+  if (named.length > 1) return { ok: false, reason: "اسم المستخدم ده موجود في أكتر من شركة. اكتب كود الشركة.", needcode: true };
+  var u = named[0] || null;
   if (!u || !u.active || !checkPw_(u, cred)) { addFail_(k, LOCK_SEC); return { ok: false, reason: GEN }; }
   var lic = findLic_(u.code);
   if (!licOk_(lic)) return { ok: false, reason: GEN };
   clearFail_(k);
-  if (!deviceOk_(lic, p.device, p.dname, u.name, true)) return DEVFULL_(lic);
+  pruneDevices_(lic);
+  if (!deviceOk_(lic, p.device, p.dname, u.name, true, u.username)) return DEVFULL_(lic);
   // الباسورد المكتوب عادي في الشيت بيفضل ظاهر (مش بيتشفّر تلقائي) عشان تقدر تغيّره بإيدك
   return sessionOut_(u, lic);
 }
@@ -258,13 +267,14 @@ function codeLogin_(p) {
   if (!licOk_(lic) || !un || !/^[a-f0-9]{64}$/.test(cred)) { addFail_("cl", LOCK_SEC); return { ok: false, reason: GEN }; }
   var u, lock = LockService.getScriptLock(); lock.waitLock(15000);
   try {
-    u = findUser_(un);
+    u = findUser_(un, lic.code);
     if (!u || u.code !== lic.code) { addFail_("cl", LOCK_SEC); return { ok: false, reason: GEN }; }
     u.sh.getRange(u.row, 3).setValue(hashPw_(cred));
     u.sh.getRange(u.row, 6).setValue(true);
     clearFail_("f:" + un);
   } finally { try { lock.releaseLock(); } catch (e) {} }
-  if (!deviceOk_(lic, p.device, p.dname, u.name, true)) return DEVFULL_(lic);
+  pruneDevices_(lic);
+  if (!deviceOk_(lic, p.device, p.dname, u.name, true, u.username)) return DEVFULL_(lic);
   return sessionOut_(u, lic);
 }
 
@@ -281,6 +291,7 @@ function coList_(p) {
   var lic = coLic_(p); if (!lic) return { ok: false, reason: GEN };
   var users = usersAll_().list.filter(function (u) { return u.code === lic.code; })
     .map(function (u) { return { username: u.username, name: u.name, role: u.role, active: u.active }; });
+  pruneDevices_(lic);
   var meta = devMeta_(lic.code);
   var devs = devList_(lic).map(function (id) { var m = meta[id] || {}; return { id: id, name: m.n || "", user: m.u || "", last: m.t || 0 }; });
   return { ok: true, company: lic.company, users: users, devices: devs, max: lic.max };
@@ -289,7 +300,7 @@ function coUser_(p) {
   var lic = coLic_(p); if (!lic) return { ok: false, reason: GEN };
   var lock = LockService.getScriptLock(); lock.waitLock(15000);
   try {
-    var t = findUser_(p.target);
+    var t = findUser_(p.target, lic.code);
     if (!t || t.code !== lic.code) return { ok: false, reason: GEN };
     var op = String(p.op || "");
     if (op === "delete") t.sh.deleteRow(t.row);
@@ -316,7 +327,7 @@ function coDev_(p) {
 function session_(p) {
   var a = auth_(p.token, false);
   if (!a) return RELOGIN;
-  if (!deviceOk_(a.lic, p.device, p.dname, a.u.name, false)) return { ok: false, reason: "الجهاز ده اتشال من الشركة. سجّل دخول تاني.", relogin: true };
+  if (!deviceOk_(a.lic, p.device, p.dname, a.u.name, false, a.u.username)) return { ok: false, reason: "الجهاز ده اتشال من الشركة. سجّل دخول تاني.", relogin: true };
   return sessionOut_(a.u, a.lic);
 }
 
@@ -338,8 +349,8 @@ function createUser_(p) {
       lic = a.lic; code = lic.code; role = role_(p.role);
     }
     var all = usersAll_();
-    if (bootstrap && !deviceOk_(lic, p.device, p.dname, name, true)) return DEVFULL_(lic);
-    if (all.list.some(function (u) { return u.username === un; })) return { ok: false, reason: "اسم المستخدم مستخدم، اختار غيره" };
+    if (bootstrap && !deviceOk_(lic, p.device, p.dname, name, true, un)) return DEVFULL_(lic);
+    if (all.list.some(function (u) { return u.username === un && u.code === code; })) return { ok: false, reason: "اسم المستخدم مستخدم في الشركة دي، اختار غيره" };
     var used = all.list.filter(function (u) { return u.code === code; }).length;
     if (used >= lic.max) return { ok: false, reason: "وصلت للحد الأقصى (" + lic.max + " مستخدمين)" };
     all.sh.appendRow([code, un, hashPw_(cred), name, role, true]);
@@ -366,7 +377,7 @@ function updateUser_(p) {
   try {
     var a = auth_(p.token, true);
     if (!a) return RELOGIN;
-    var t = findUser_(p.target);
+    var t = findUser_(p.target, a.lic.code);
     if (!t || t.code !== a.lic.code) return { ok: false, reason: GEN };
     var self = t.username === a.u.username;
     var newActive = (p.active === undefined) ? t.active : bool_(p.active);
@@ -390,7 +401,7 @@ function deleteUser_(p) {
   try {
     var a = auth_(p.token, true);
     if (!a) return RELOGIN;
-    var t = findUser_(p.target);
+    var t = findUser_(p.target, a.lic.code);
     if (!t || t.code !== a.lic.code) return { ok: false, reason: GEN };
     if (t.username === a.u.username) return { ok: false, reason: "مينفعش تحذف نفسك" };
     t.sh.deleteRow(t.row);
@@ -527,17 +538,17 @@ function devMeta_(code) {
   try { return JSON.parse(PropertiesService.getScriptProperties().getProperty("dn:" + code) || "{}"); } catch (e) { return {}; }
 }
 function devMetaSave_(code, m) { PropertiesService.getScriptProperties().setProperty("dn:" + code, JSON.stringify(m)); }
-function noteMeta_(code, dev, name, user) {          // اسم الجهاز + آخر مستخدم + آخر دخول (للعرض بس)
+function noteMeta_(code, dev, name, user, un) {          // اسم الجهاز + آخر مستخدم + آخر دخول (للعرض بس)
   try {
     var m = devMeta_(code), o = m[dev], now = Date.now();
     var nn = String(name || "").slice(0, 40), uu = String(user || "").slice(0, 40);
-    if (o && o.n === nn && o.u === uu && now - o.t < 1800000) return;
-    m[dev] = { n: nn, u: uu, t: now };
+    if (o && o.n === nn && o.u === uu && o.k === un && now - o.t < 1800000) return;
+    m[dev] = { n: nn, u: uu, t: now, k: String(un || "") };
     devMetaSave_(code, m);
   } catch (e) {}
 }
 // reg=true (الدخول): بيسجّل الجهاز لو فيه مكان. reg=false (فتح جلسة محفوظة): بيقبل الأجهزة المسجّلة بس.
-function deviceOk_(lic, dev, name, user, reg) {
+function deviceOk_(lic, dev, name, user, reg, un) {
   dev = String(dev || "");
   if (!lic || !/^[A-Za-z0-9_-]{4,40}$/.test(dev)) return false;
   var lock = LockService.getScriptLock(); lock.waitLock(10000);
@@ -548,13 +559,31 @@ function deviceOk_(lic, dev, name, user, reg) {
       cur.push(dev);
       lic.sh.getRange(lic.row, 8).setNumberFormat("@").setValue(cur.join(","));
     }
-    noteMeta_(lic.code, dev, name, user);
+    noteMeta_(lic.code, dev, name, user, un);
     return true;
   } finally { try { lock.releaseLock(); } catch (e) {} }
+}
+
+// الجهاز بيتحرّر لوحده لو آخر مستخدم دخل بيه اتحذف من ورقة users (سواء من التطبيق أو بإيدك في الشيت).
+function pruneDevices_(lic) {
+  try {
+    var lock = LockService.getScriptLock(); lock.waitLock(10000);
+    try {
+      var cur = devList_(lic), m = devMeta_(lic.code);
+      if (!cur.length) return;
+      var names = {}; usersAll_().list.forEach(function (u) { if (u.code === lic.code) names[u.username] = 1; });
+      var nx = cur.filter(function (id) { var k = m[id] && m[id].k; return !k || names[k]; });
+      if (nx.length === cur.length) return;
+      lic.sh.getRange(lic.row, 8).setNumberFormat("@").setValue(nx.join(","));
+      cur.forEach(function (id) { if (nx.indexOf(id) < 0) delete m[id]; });
+      devMetaSave_(lic.code, m);
+    } finally { try { lock.releaseLock(); } catch (e) {} }
+  } catch (e) {}
 }
 function listDevices_(p) {
   var a = auth_(p.token, true);
   if (!a) return RELOGIN;
+  pruneDevices_(a.lic);
   var meta = devMeta_(a.lic.code);
   var list = devList_(a.lic).map(function (id) { var m = meta[id] || {}; return { id: id, name: m.n || "", user: m.u || "", last: m.t || 0 }; });
   return { ok: true, devices: list, max: a.lic.max };
@@ -626,6 +655,7 @@ function refreshUsersView() {
     v.forEach(function (l) {
       var code = norm_(l[0]); if (!code) return; known[code] = 1;
       var mine = users.filter(function (u) { return u.code === code; });
+      var pl = findLic_(code); if (pl) { pruneDevices_(pl); l[7] = pl.sh.getRange(pl.row, 8).getValue(); }
       var devs = String(l[7] || "").split(",").filter(function (x) { return x.trim(); }).length;
       var head = "🏢 " + (l[1] || "(بدون اسم)") + " — " + code + " | مستخدمين " + mine.length + "/" + (parseInt(l[4], 10) || 1) + " | أجهزة " + devs + "/" + (parseInt(l[4], 10) || 1);
       rows.push([head, "", "", "", "", ""]);
@@ -648,7 +678,11 @@ function refreshUsersView() {
 function resetPasswordUi() {
   var ui = SpreadsheetApp.getUi();
   var r1 = ui.prompt("إعادة تعيين كلمة سر", "اسم المستخدم:", ui.ButtonSet.OK_CANCEL); if (r1.getSelectedButton() !== ui.Button.OK) return;
-  var un = low_(r1.getResponseText()), u = findUser_(un);
+  var un = low_(r1.getResponseText()), named = usersNamed_(un), u = named[0];
+  if (named.length > 1) {
+    var rc = ui.prompt("الاسم ده في أكتر من شركة", "اكتب كود الشركة:", ui.ButtonSet.OK_CANCEL); if (rc.getSelectedButton() !== ui.Button.OK) return;
+    u = findUser_(un, rc.getResponseText());
+  }
   if (!u) { ui.alert("المستخدم مش موجود: " + un); return; }
   var r2 = ui.prompt("كلمة السر الجديدة للمستخدم " + un, "6 حروف على الأقل:", ui.ButtonSet.OK_CANCEL); if (r2.getSelectedButton() !== ui.Button.OK) return;
   var pw = r2.getResponseText();
@@ -659,11 +693,37 @@ function resetPasswordUi() {
   ui.alert("تم تغيير كلمة سر " + un + " (ظاهرة في ورقة users)");
 }
 
+/* ➕ إضافة مستخدم من القائمة: بيسألك عن البيانات ويكتب الصف صح (كلمة السر ظاهرة في الشيت). */
+function addUserUi() {
+  var ui = SpreadsheetApp.getUi();
+  function ask(t, m) { var r = ui.prompt(t, m, ui.ButtonSet.OK_CANCEL); return r.getSelectedButton() === ui.Button.OK ? r.getResponseText().trim() : null; }
+  var code = ask("إضافة مستخدم (1/5)", "كود الشركة:"); if (code === null) return;
+  var lic = findLic_(code);
+  if (!lic) { ui.alert("كود الشركة مش موجود في ورقة licenses: " + code); return; }
+  var un = ask("إضافة مستخدم (2/5)", "اسم المستخدم (إنجليزي، 3 حروف على الأقل):"); if (un === null) return;
+  un = low_(un);
+  if (!/^(?=.*[a-z])[a-z0-9._-]{3,30}$/.test(un)) { ui.alert("اسم المستخدم لازم يكون إنجليزي/أرقام، 3 حروف على الأقل وفيه حرف واحد على الأقل"); return; }
+  var all = usersAll_(), mine = all.list.filter(function (u) { return u.code === lic.code; });
+  if (mine.some(function (u) { return u.username === un; })) { ui.alert("اسم المستخدم " + un + " موجود في شركة " + lic.company + " فعلاً"); return; }
+  var name = ask("إضافة مستخدم (3/5)", "الاسم اللي هيظهر:"); if (name === null) return;
+  if (!name) { ui.alert("لازم تكتب الاسم"); return; }
+  var pw = ask("إضافة مستخدم (4/5)", "كلمة السر (6 حروف على الأقل، هتظهر في الشيت):"); if (pw === null) return;
+  if (pw.length < 6) { ui.alert("كلمة السر 6 حروف على الأقل"); return; }
+  var role = ask("إضافة مستخدم (5/5)", "الصلاحية: اكتب manager للمدير أو اتركها فاضية لعامل:"); if (role === null) return;
+  role = role_(role);
+  var warn = mine.length >= lic.max ? "\n⚠ الشركة وصلت للحد (" + lic.max + " مستخدمين). هتتضاف برضه." : "";
+  all.sh.appendRow([lic.code, un, "", name.slice(0, 60), role, true]);
+  all.sh.getRange(all.sh.getLastRow(), 3).setNumberFormat("@").setValue(pw);
+  refreshUsersView();
+  ui.alert("تمت الإضافة ✅\nالشركة: " + lic.company + "\nالمستخدم: " + un + "\nالصلاحية: " + (role === "manager" ? "مدير" : "عامل") + warn);
+}
+
 /* ---------- توليد كود تفعيل لعميل جديد ---------- */
 function onOpen() {
   try {
     SpreadsheetApp.getUi().createMenu("🔑 QR NQAL")
       .addItem("➕ إنشاء كود تفعيل جديد", "newLicenseUi")
+      .addItem("➕ إضافة مستخدم", "addUserUi")
       .addItem("👥 تحديث عرض المستخدمين", "refreshUsersView")
       .addItem("🔑 إعادة تعيين كلمة سر مستخدم", "resetPasswordUi")
       .addItem("🔍 فحص الاتصال", "diagUi")
