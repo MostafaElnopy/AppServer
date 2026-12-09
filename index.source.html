@@ -227,7 +227,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
   </div>
 </details>
 
-<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 12.7</div></div>
+<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 12.9</div></div>
 
 <div class="ov" id="ov"><div class="box"><p id="ovt"></p><button class="p" id="go" style="width:100%">ابدأ</button></div></div>
 <div class="ov" id="ovn"><div class="box"><p>اكتب اسم الملف</p><input id="fname" autocomplete="off"><div class="row"><button class="p" id="fok">حفظ</button><button id="fcancel">إلغاء</button></div></div></div>
@@ -977,6 +977,11 @@ function call(params){
   }
   return viaFetch(params,12000).catch(function(e){why.push(e.message);return viaIframe(params,14000)}).catch(function(e){why.push(e.message);return viaJsonp(params,10000)}).catch(bad);
 }
+async function pkOf(p){      // بصمة لمنع تكرار كلمة السر (من غير ما كلمة السر نفسها تتبعت)
+  if(!(window.crypto&&window.crypto.subtle))throw new Error("nocrypto");
+  var h=new Uint8Array(await window.crypto.subtle.digest("SHA-256",new TextEncoder().encode("pk1:"+p)));
+  return Array.prototype.map.call(h,function(x){return ("0"+x.toString(16)).slice(-2)}).join("");
+}
 async function cred(u,p){      // بصمة SHA-256: كلمة السر نفسها ما بتتبعتش أبداً
   if(!(window.crypto&&window.crypto.subtle))throw new Error("nocrypto");
   var b=new TextEncoder().encode("jn1:"+String(u).trim().toLowerCase()+":"+p);
@@ -1162,7 +1167,7 @@ async function mCodeGo(){
   if(p.length<6){aErr("كلمة السر 6 حروف على الأقل");return}
   $("mGo3").textContent="جاري الدخول...";aErr("");
   try{
-    var r=await call({action:"code_login",code:pendCode,username:pendUser,cred:await cred(pendUser,p)});
+    var r=await call({action:"code_login",code:pendCode,username:pendUser,cred:await cred(pendUser,p),pk:await pkOf(p)});
     if(r&&r.ok){$("mp3").value="";startSession(sesFrom(r),true)}else aErr(r&&r.reason||GEN);
   }catch(e){aErr(netErr(e))}
   $("mGo3").textContent="تغيير كلمة السر والدخول";
@@ -1176,7 +1181,7 @@ async function mMake(){
   if(p.length<6){aErr("كلمة السر 6 حروف على الأقل");return}
   $("mMk").textContent="جاري الإنشاء...";aErr("");
   try{
-    var r=await call({action:"create_user",code:pendCode,username:u,name:name,cred:await cred(u,p)});
+    var r=await call({action:"create_user",code:pendCode,username:u,name:name,cred:await cred(u,p),pk:await pkOf(p)});
     if(r&&r.ok){$("mp").value="";startSession(sesFrom(r),true)}else aErr(r&&r.reason||GEN);
   }catch(e){aErr(netErr(e))}
   $("mMk").textContent="إنشاء الحساب والدخول";
@@ -1248,7 +1253,7 @@ async function uPw(u){
   var p=prompt("كلمة السر الجديدة للمستخدم "+u.username+" (6 حروف على الأقل)");
   if(p===null)return;
   if(p.length<6){$("uerr").textContent="كلمة السر 6 حروف على الأقل";return}
-  try{await uAct("update_user",{target:u.username,cred:await cred(u.username,p)})}catch(e){$("uerr").textContent=netErr(e)}
+  try{await uAct("update_user",{target:u.username,cred:await cred(u.username,p),pk:await pkOf(p)})}catch(e){$("uerr").textContent=netErr(e)}
 }
 $("mmSave").onclick=async function(){
   var em=$("memail").value.trim().toLowerCase();
@@ -1264,7 +1269,7 @@ $("uAdd").onclick=async function(){
   if(p.length<6){$("uerr").textContent="كلمة السر 6 حروف على الأقل";return}
   var msg="";
   try{
-    var r=await api("create_user",{username:u,name:name,role:role,cred:await cred(u,p)});
+    var r=await api("create_user",{username:u,name:name,role:role,cred:await cred(u,p),pk:await pkOf(p)});
     if(!r)return;
     if(r.ok){$("un").value="";$("uu").value="";$("up").value=""}else msg=r.reason||GEN;
   }catch(e){msg=netErr(e)}
