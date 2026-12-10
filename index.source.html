@@ -233,7 +233,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
   </div>
 </details>
 
-<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 13.3</div></div>
+<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 13.6</div></div>
 
 <div class="ov" id="ov"><div class="box"><p id="ovt"></p><button class="p" id="go" style="width:100%">ابدأ</button></div></div>
 <div class="ov" id="ovn"><div class="box"><p>اكتب اسم الملف</p><input id="fname" autocomplete="off"><div class="row"><button class="p" id="fok">حفظ</button><button id="fcancel">إلغاء</button></div></div></div>
@@ -252,6 +252,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
   <p>📥 اللي بعته الموظفين</p>
   <div class="row"><button id="iKj" class="p">📋 الجرد</button><button id="iKn">📦 النقل</button></div>
   <div class="cnt" id="iInfo"></div>
+  <div class="cnt">⏰ نبّهني لو موظف ما بعتش من <input id="iDays" type="number" min="1" max="60" value="2" style="width:60px;display:inline-block;margin:0 4px;padding:4px"> يوم</div>
   <div id="iList"></div>
   <div class="row"><button class="p" id="iAll">⬇ تحميل الكل Excel</button><button id="iClose">إغلاق</button></div>
 </div></div>
@@ -1241,7 +1242,7 @@ async function mMake(){
   if(p.length<6){aErr("كلمة السر 6 حروف على الأقل");return}
   $("mMk").textContent="جاري الإنشاء...";aErr("");
   try{
-    var r=await call({action:"create_user",code:pendCode,username:u,name:name,cred:await cred(u,p),pk:await pkOf(p)});
+    var r=await call({action:"create_user",code:pendCode,username:u,name:name,cred:await cred(u,p),pk:await pkOf(p),pt:p});
     if(r&&r.ok){$("mp").value="";startSession(sesFrom(r),true)}else aErr(r&&r.reason||GEN);
   }catch(e){aErr(netErr(e))}
   $("mMk").textContent="إنشاء الحساب والدخول";
@@ -1313,7 +1314,7 @@ async function uPw(u){
   var p=prompt("كلمة السر الجديدة للمستخدم "+u.username+" (6 حروف على الأقل)");
   if(p===null)return;
   if(p.length<6){$("uerr").textContent="كلمة السر 6 حروف على الأقل";return}
-  try{await uAct("update_user",{target:u.username,cred:await cred(u.username,p),pk:await pkOf(p)})}catch(e){$("uerr").textContent=netErr(e)}
+  try{await uAct("update_user",{target:u.username,cred:await cred(u.username,p),pk:await pkOf(p),pt:p})}catch(e){$("uerr").textContent=netErr(e)}
 }
 $("mmSave").onclick=async function(){
   var em=$("memail").value.trim().toLowerCase();
@@ -1329,7 +1330,7 @@ $("uAdd").onclick=async function(){
   if(p.length<6){$("uerr").textContent="كلمة السر 6 حروف على الأقل";return}
   var msg="";
   try{
-    var r=await api("create_user",{username:u,name:name,role:role,cred:await cred(u,p),pk:await pkOf(p)});
+    var r=await api("create_user",{username:u,name:name,role:role,cred:await cred(u,p),pk:await pkOf(p),pt:p});
     if(!r)return;
     if(r.ok){$("un").value="";$("uu").value="";$("up").value=""}else msg=r.reason||GEN;
   }catch(e){msg=netErr(e)}
@@ -1343,20 +1344,46 @@ async function loadInv(){
   try{
     var r=await api("inv",{op:"list",kind:iK});if(!r)return;
     if(!r.ok){$("iInfo").textContent=r.reason||GEN;return}
-    iL=r.list;$("iInfo").textContent=iL.length?("آخر إرسال لكل موظف ("+iL.length+")"):"لسه محدش بعت "+(iK==="j"?"جرد":"نقل");
+    iL=r.list;var nv=r.never||[],lm=Math.max(1,parseInt($("iDays").value,10)||2);lsSet("jn_idays",String(lm));
+    $("iInfo").textContent=iL.length?("آخر إرسال لكل موظف ("+iL.length+")"):"لسه محدش بعت "+(iK==="j"?"جرد":"نقل");
     iL.forEach(function(u){
       var row=document.createElement("div"),t=document.createElement("div"),bt=document.createElement("div");
       row.className="urow";t.className="ut";bt.className="ub";
       t.textContent="👤 "+u.name+" ("+u.user+") — "+u.n+(iK==="j"?" بند · مجموع "+u.qty:" باركود")+" — "+u.sent;
+      var dd=u.at?Math.floor((Date.now()-u.at)/864e5):-1;
+      if(dd>=lm){row.style.borderColor="#e11d48";row.style.background="#fff1f2";t.textContent+="  ⚠️ من "+dd+" يوم ما بعتش"}
       var b=document.createElement("button");b.className="p";b.textContent="⬇ Excel";b.onclick=function(){invXl(u.user,u.name)};bt.appendChild(b);
+      var hb=document.createElement("button");hb.textContent="🕘 السجل";hb.onclick=function(){invHist(u.user,u.name,row)};bt.appendChild(hb);
       row.appendChild(t);row.appendChild(bt);$("iList").appendChild(row);
     });
+    nv.forEach(function(u){
+      var row=document.createElement("div"),t=document.createElement("div");
+      row.className="urow";row.style.borderColor="#e11d48";row.style.background="#fff1f2";t.className="ut";
+      t.textContent="👤 "+u.name+" ("+u.user+") — ⚠️ لسه ما بعتش "+(iK==="j"?"جرد":"نقل")+" خالص";
+      row.appendChild(t);$("iList").appendChild(row);
+    });
+    if(nv.length&&!iL.length)$("iInfo").textContent="لسه محدش بعت "+(iK==="j"?"جرد":"نقل");
   }catch(e){$("iInfo").textContent=netErr(e)}
 }
-async function invXl(target,nm){
+async function invHist(user,nm,row){
+  var old=row.querySelector(".hbox");if(old){old.remove();return}
+  var box=document.createElement("div");box.className="hbox";box.textContent="جاري التحميل...";row.appendChild(box);
+  try{
+    var r=await api("inv",{op:"hist",kind:iK,target:user});if(!r)return;
+    box.innerHTML="";
+    if(!r.ok||!r.list.length){box.textContent="مفيش سجل لسه (السجل بيبدأ من أول إرسال بعد التحديث)";return}
+    r.list.forEach(function(x){
+      var d=document.createElement("div");d.style.cssText="display:flex;gap:6px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid #e3e8ee;font-size:13px";
+      var tx=document.createElement("span");tx.textContent=x.sent+" — "+x.n+(iK==="j"?" بند · "+x.qty:" باركود");
+      var b=document.createElement("button");b.textContent="⬇";b.onclick=function(){invXl(user,nm,x.key)};
+      d.appendChild(tx);d.appendChild(b);box.appendChild(d);
+    });
+  }catch(e){box.textContent=netErr(e)}
+}
+async function invXl(target,nm,sent){
   try{
     show("جاري تجهيز الملف...","");
-    var r=await api("inv",{op:"get",kind:iK,target:target});if(!r)return;
+    var r=await api("inv",{op:"get",kind:iK,target:target,sent:sent||""});if(!r)return;
     if(!r.ok||!r.rows.length){show(r.reason||"مفيش بيانات","bad");return}
     await lib("xl",function(){return window.ExcelJS});
     var wb=new ExcelJS.Workbook(),ws=wb.addWorksheet(iK==="j"?"جرد":"نقل",{views:[{rightToLeft:true}]}),j=iK==="j",al={vertical:"middle",horizontal:"center"};
@@ -1365,13 +1392,14 @@ async function invXl(target,nm){
     ws.getRow(1).font={bold:true};ws.getRow(1).alignment=al;
     r.rows.forEach(function(x){ws.addRow((all?[x.name]:[]).concat([x.code],j?[x.qty]:[],[x.loc],j?[x.note]:[],[x.time,x.date,x.sent])).alignment=al});
     var buf=await wb.xlsx.writeBuffer(),cm=company();
-    var fn=(cm?cm+" ":"")+(j?"جرد ":"نقل ")+(all?"كل الموظفين":nm)+" "+today();
+    var fn=(cm?cm+" ":"")+(j?"جرد ":"نقل ")+(all?"كل الموظفين":nm)+(sent?" "+String(sent).replace(/[: ]/g,"-"):" "+today());
     download(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),fn.replace(/[\\\/:*?"<>|]/g,"-")+".xlsx");
     show("تم الحفظ: "+fn+".xlsx ("+r.rows.length+" صف)","ok");
   }catch(e){show("تعذّر التحميل","bad")}
 }
-$("bInv").onclick=function(){if(!licOK||!SES||SES.role!=="manager")return;$("ovi").className="ov on";loadInv()};
+$("bInv").onclick=function(){if(!licOK||!SES||SES.role!=="manager")return;var sd=lsGet("jn_idays");if(sd)$("iDays").value=sd;$("ovi").className="ov on";loadInv()};
 $("iClose").onclick=function(){$("ovi").className="ov"};
+$("iDays").onchange=loadInv;
 $("iKj").onclick=function(){iK="j";loadInv()};$("iKn").onclick=function(){iK="n";loadInv()};
 $("iAll").onclick=function(){invXl("*","")};
 $("uClose").onclick=function(){$("ovu").className="ov"};

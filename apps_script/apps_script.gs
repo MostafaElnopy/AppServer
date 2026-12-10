@@ -1,5 +1,5 @@
 /**
- * QR NQAL v13.3 - نظام التفعيل والمستخدمين (Apps Script)
+ * QR NQAL v13.6 - نظام التفعيل والمستخدمين (Apps Script)
  * ====================================================
  * - التطبيق بيكلّم السيرفر ده عن طريق iframe مخفي + postMessage (الأساسي)، وJSONP احتياطي.
  *   الطلب:  ?action=...&mode=iframe&nonce=...&device=...
@@ -29,10 +29,11 @@
  */
 var SH_LIC = "licenses", SH_USR = "users";
 var LIC_HEAD = ["code", "company", "phone", "email", "max_devices", "expires", "active", "devices"];
-var USR_HEAD = ["code", "username", "password", "name", "role", "active", "pk"];
+var ARCH_MAX = 30000;
+var USR_HEAD = ["code", "username", "password", "name", "role", "active", "pk", "كلمة السر (ظاهرة للمالك)"];
 var GEN = "تواصل مع المسؤول";
 var TOKEN_DAYS = 30, MAX_FAILS = 5, LOCK_SEC = 600;
-var VERSION = "13.3";
+var VERSION = "13.6";
 var SHEET_ID = "1HG0AsZT61zC8tDNTyrM8es1nbnYjJTMrunWkUbcCPvI";   // بيتستخدم بس لو السكربت مش مربوط بالشيت
 
 function setup() { licSheet_(); sheet_(SH_USR, USR_HEAD); refreshUsersView(); }
@@ -122,28 +123,49 @@ function inv_(p) {
   if (!a) return RELOGIN;
   var kind = String(p.kind) === "n" ? "n" : "j";
   var nm = (kind === "n" ? "نقل_" : "جرد_") + a.lic.code.replace(/[^A-Z0-9\-_]/g, "");
+  var hist = String(p.op) === "hist" || (String(p.op) === "get" && p.sent);
+  if (hist) nm = "سجل_" + nm;
   var sh = ss_().getSheetByName(nm);
-  if (!sh || sh.getLastRow() < 2) return { ok: true, list: [], rows: [] };
+  if (!sh || sh.getLastRow() < 2) return { ok: true, list: [], rows: [], never: neverSent_(a.lic.code, {}) };
   var cols = kind === "n" ? HEAD_N.length : HEAD_J.length;
   var vals = sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(cols, sh.getLastColumn())).getValues();
   var tz = Session.getScriptTimeZone();
   function ts(v) { return (v instanceof Date) ? Utilities.formatDate(v, tz, "yyyy-MM-dd HH:mm") : String(v || ""); }
+  function tk(v) { return (v instanceof Date) ? Utilities.formatDate(v, tz, "yyyy-MM-dd HH:mm:ss") : String(v || ""); }
   if (String(p.op) === "get") {
     var who = String(p.target || "*"), out = [];
     vals.forEach(function (r) {
       if (who !== "*" && String(r[2]) !== who) return;
+      if (p.sent && tk(r[0]) !== String(p.sent)) return;
       if (kind === "j") out.push({ sent: ts(r[0]), name: String(r[1]), user: String(r[2]), code: String(r[3]), qty: Number(r[4]) || 0, loc: String(r[5]), time: String(r[6]), date: String(r[7]), note: String(r[9] || "") });
       else out.push({ sent: ts(r[0]), name: String(r[1]), user: String(r[2]), code: String(r[3]), time: String(r[4]), date: String(r[5]), loc: String(r[7] || "") });
     });
     return { ok: true, rows: out.slice(0, 20000) };
   }
+  if (hist) {          // سجل الإرسالات: كل إرسال (موظف + وقت) سطر، الأحدث الأول
+    var hm = {}, ho = [];
+    vals.forEach(function (r) {
+      var k = String(r[2]) + "|" + tk(r[0]);
+      if (!hm[k]) { hm[k] = { user: String(r[2]), name: String(r[1]), n: 0, qty: 0, sent: ts(r[0]), key: tk(r[0]) }; ho.push(k); }
+      hm[k].n++; if (kind === "j") hm[k].qty += Number(r[4]) || 0;
+    });
+    var hl = ho.map(function (k) { return hm[k]; }).filter(function (x) { return !p.target || x.user === String(p.target); });
+    hl.sort(function (a, b) { return a.key < b.key ? 1 : -1; });
+    return { ok: true, list: hl.slice(0, 200) };
+  }
   var m = {}, ord = [];
   vals.forEach(function (r) {
     var u = String(r[2]);
-    if (!m[u]) { m[u] = { user: u, name: String(r[1]), n: 0, qty: 0, sent: ts(r[0]) }; ord.push(u); }
+    if (!m[u]) { m[u] = { user: u, name: String(r[1]), n: 0, qty: 0, sent: ts(r[0]), at: (r[0] instanceof Date) ? r[0].getTime() : 0 }; ord.push(u); }
     m[u].n++; if (kind === "j") m[u].qty += Number(r[4]) || 0;
   });
-  return { ok: true, list: ord.map(function (u) { return m[u]; }) };
+  return { ok: true, list: ord.map(function (u) { return m[u]; }), never: neverSent_(a.lic.code, m) };
+}
+// موظفين فعّالين في الشركة ومابعتوش أي حاجة (من النوع ده) لحد دلوقتي
+function neverSent_(code, sentMap) {
+  var out = [];
+  usersAll_().list.forEach(function (u) { if (u.code === code && u.active && u.role !== "manager" && !sentMap[u.username]) out.push({ user: u.username, name: u.name }); });
+  return out;
 }
 function sheet_(name, head) {
   var s = ss_().getSheetByName(name);
@@ -190,11 +212,13 @@ function findLic_(code) {
 function licOk_(l) { return !!(l && l.active && expOk_(l.expires)); }
 function usersAll_() {
   var sh = sheet_(SH_USR, USR_HEAD), n = sh.getLastRow(), out = [];
+  if (sh.getMaxColumns() < 8) sh.insertColumnsAfter(sh.getMaxColumns(), 8 - sh.getMaxColumns());
   if (sh.getLastColumn() < 7) sh.getRange(1, 7).setValue("pk");
+  if (!String(sh.getRange(1, 8).getValue() || "")) sh.getRange(1, 8).setValue(USR_HEAD[7]);
   if (n >= 2) {
-    var v = sh.getRange(2, 1, n - 1, 7).getValues();
+    var v = sh.getRange(2, 1, n - 1, 8).getValues();
     for (var i = 0; i < v.length; i++) {
-      out.push({ sh: sh, row: i + 2, code: norm_(v[i][0]), username: low_(v[i][1]), pw: v[i][2], name: String(v[i][3] || ""), role: role_(v[i][4]), active: bool_(v[i][5]), pk: String(v[i][6] || "") });
+      out.push({ sh: sh, row: i + 2, code: norm_(v[i][0]), username: low_(v[i][1]), pw: v[i][2], name: String(v[i][3] || ""), role: role_(v[i][4]), active: bool_(v[i][5]), pk: String(v[i][6] || ""), pt: String(v[i][7] || "") });
     }
   }
   return { sh: sh, list: out };
@@ -400,7 +424,7 @@ function createUser_(p) {
     if (pkTaken_(p.pk, un)) return { ok: false, reason: PW_TAKEN };
     var used = all.list.filter(function (u) { return u.code === code; }).length;
     if (used >= lic.max) return { ok: false, reason: "وصلت للحد الأقصى (" + lic.max + " مستخدمين)" };
-    all.sh.appendRow([code, un, hashPw_(cred), name, role, true, pkOk_(p.pk) ? p.pk : ""]);
+    all.sh.appendRow([code, un, hashPw_(cred), name, role, true, pkOk_(p.pk) ? p.pk : "", ptOk_(p.pt)]);
     var nu = { username: un, name: name, role: role, code: code };
     refreshUsersView();
     return bootstrap ? sessionOut_(nu, lic) : { ok: true, user: { username: un, name: name, role: role } };
@@ -436,6 +460,7 @@ function updateUser_(p) {
       if (pkTaken_(p.pk, t.username)) return { ok: false, reason: PW_TAKEN };
       t.sh.getRange(t.row, 3).setValue(hashPw_(String(p.cred)));
       t.sh.getRange(t.row, 7).setValue(pkOk_(p.pk) ? p.pk : "");
+      t.sh.getRange(t.row, 8).setNumberFormat("@").setValue(ptOk_(p.pt));
     }
     if (p.name !== undefined) { var nm = String(p.name).trim().slice(0, 60); if (nm) t.sh.getRange(t.row, 4).setValue(nm); }
     t.sh.getRange(t.row, 5).setValue(newRole);
@@ -480,6 +505,16 @@ function writeKind_(code, un, head, tabName, rows) {
   sh.clearContents();
   sh.getRange(1, 1, all.length, head.length).setValues(all);
   sh.setFrozenRows(1);
+  // سجل دايم لكل إرسال (مابيتمسحش لما الموظف يبعت تاني)، بحد أقصى ARCH_MAX صف
+  try {
+    if (rows.length) {
+      var ar = sheet_("سجل_" + tabName + "_" + code.replace(/[^A-Z0-9\-_]/g, ""), head);
+      if (ar.getMaxColumns() < head.length) ar.insertColumnsAfter(ar.getMaxColumns(), head.length - ar.getMaxColumns());
+      ar.getRange(ar.getLastRow() + 1, 1, rows.length, head.length).setValues(rows);
+      var over = ar.getLastRow() - 1 - ARCH_MAX;
+      if (over > 0) ar.deleteRows(2, over);
+    }
+  } catch (e) { console.error(String(e)); }
 }
 /* ---- ملف Excel (xlsx) بنبنيه بإيدينا بدون أي صلاحيات زيادة: ملفات XML جوه zip ---- */
 function xe_(v) { return String(v == null ? "" : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
@@ -697,7 +732,8 @@ function diagLimit() {
  * للتعديل: افتح ورقة users نفسها. غيّر role (manager/worker) أو active (TRUE/FALSE)، أو امسح الصف لحذف المستخدم.
  * كلمة السر بتتغيّر من القائمة 🔑 QR NQAL ← إعادة تعيين كلمة سر. */
 var SH_VIEW = "عرض المستخدمين";
-function pwShow_(u) { var p = String(u.pw == null ? "" : u.pw); return (!p || p.indexOf("h1$") === 0) ? "🔒 مشفّرة (غيّرها من القائمة)" : p; }
+function ptOk_(v) { v = String(v == null ? "" : v).slice(0, 60); return /^[=+\-@]/.test(v) ? "'" + v : v; }
+function pwShow_(u) { var p = String(u.pw == null ? "" : u.pw); if (p && p.indexOf("h1$") !== 0) return p; return u.pt ? u.pt : "🔒 مشفّرة (غيّرها من القائمة)"; }
 function refreshUsersView() {
   try {
     var lics = licSheet_(), n = lics.getLastRow(), v = n > 1 ? lics.getRange(2, 1, n - 1, 8).getValues() : [];
