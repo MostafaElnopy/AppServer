@@ -233,7 +233,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
   </div>
 </details>
 
-<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 13.8</div></div>
+<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 13.9</div></div>
 
 <div class="ov" id="ov"><div class="box"><p id="ovt"></p><button class="p" id="go" style="width:100%">ابدأ</button></div></div>
 <div class="ov" id="ovn"><div class="box"><p>اكتب اسم الملف</p><input id="fname" autocomplete="off"><div class="row"><button class="p" id="fok">حفظ</button><button id="fcancel">إلغاء</button></div></div></div>
@@ -1706,6 +1706,35 @@ $("autoBk").onchange=function(){lsSet("qr_autobk",$("autoBk").checked?"1":"0")};
   }).catch(function(e){aErr(netErr(e))});
 })();
 
+})();
+</script>
+<script>
+/* ===== شريط التحديث + مؤشر النت ===== */
+(function(){
+  var sw="serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost"||location.hostname==="127.0.0.1");
+  function mk(id,css){var d=document.createElement("div");d.id=id;d.style.cssText=css;document.body.appendChild(d);return d}
+  function bar(){
+    if(document.getElementById("updBar"))return;
+    var d=mk("updBar","position:fixed;left:8px;right:8px;bottom:8px;z-index:2147482000;background:#16a34a;color:#fff;border-radius:12px;padding:12px;font:bold 15px Tahoma,Arial,sans-serif;display:flex;gap:10px;align-items:center;justify-content:space-between;direction:rtl;box-shadow:0 4px 14px rgba(0,0,0,.3)");
+    d.innerHTML='<span>🔄 في تحديث جديد جاهز</span><button style="background:#fff;color:#16a34a;border:0;border-radius:8px;padding:8px 14px;font:bold 14px Tahoma,Arial,sans-serif">تحديث الآن</button>';
+    d.querySelector("button").onclick=function(){location.reload()};
+  }
+  if(sw){
+    var had=!!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener("controllerchange",function(){if(had)bar();had=true});
+    window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").then(function(reg){
+      var up=function(){try{reg.update().catch(function(){})}catch(e){}};
+      setInterval(up,30*60*1000);document.addEventListener("visibilitychange",function(){if(!document.hidden)up()});
+    }).catch(function(){})});
+  }
+  var pill=null,t=null;
+  function net(){
+    if(!pill)pill=mk("netPill","position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:2147482000;border-radius:20px;padding:5px 14px;font:bold 13px Tahoma,Arial,sans-serif;direction:rtl;display:none;box-shadow:0 2px 8px rgba(0,0,0,.3)");
+    clearTimeout(t);
+    if(navigator.onLine===false){pill.style.display="block";pill.style.background="#dc2626";pill.style.color="#fff";pill.textContent="🔴 بدون نت - الشغل بيتحفظ على الجهاز"}
+    else if(pill.style.display==="block"){pill.style.background="#16a34a";pill.textContent="🟢 رجع النت";t=setTimeout(function(){pill.style.display="none"},2500)}
+  }
+  window.addEventListener("online",net);window.addEventListener("offline",net);if(navigator.onLine===false)net();
 })();
 </script>
 </body>

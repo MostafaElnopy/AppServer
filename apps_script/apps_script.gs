@@ -1,5 +1,5 @@
 /**
- * QR NQAL v13.6 - نظام التفعيل والمستخدمين (Apps Script)
+ * QR NQAL v13.9 - نظام التفعيل والمستخدمين (Apps Script)
  * ====================================================
  * - التطبيق بيكلّم السيرفر ده عن طريق iframe مخفي + postMessage (الأساسي)، وJSONP احتياطي.
  *   الطلب:  ?action=...&mode=iframe&nonce=...&device=...
@@ -33,7 +33,7 @@ var ARCH_MAX = 30000;
 var USR_HEAD = ["code", "username", "password", "name", "role", "active", "pk", "كلمة السر (ظاهرة للمالك)"];
 var GEN = "تواصل مع المسؤول";
 var TOKEN_DAYS = 30, MAX_FAILS = 5, LOCK_SEC = 600;
-var VERSION = "13.6";
+var VERSION = "13.9";
 var SHEET_ID = "1HG0AsZT61zC8tDNTyrM8es1nbnYjJTMrunWkUbcCPvI";   // بيتستخدم بس لو السكربت مش مربوط بالشيت
 
 function setup() { licSheet_(); sheet_(SH_USR, USR_HEAD); refreshUsersView(); }
@@ -166,6 +166,23 @@ function neverSent_(code, sentMap) {
   var out = [];
   usersAll_().list.forEach(function (u) { if (u.code === code && u.active && u.role !== "manager" && !sentMap[u.username]) out.push({ user: u.username, name: u.name }); });
   return out;
+}
+/* نسخة احتياطية يومية من الشيت كله (في درايف، بتتحفظ آخر 14 نسخة). شغّل «تفعيل النسخة اليومية» مرة واحدة من القايمة */
+function installBackup() {
+  ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === "dailyBackup") ScriptApp.deleteTrigger(tr); });
+  ScriptApp.newTrigger("dailyBackup").timeBased().everyDays(1).atHour(3).create();
+  dailyBackup();
+  try { SpreadsheetApp.getUi().alert("تم تفعيل النسخة الاحتياطية اليومية (الساعة 3 الفجر). النسخ في درايف باسم «JN نسخة احتياطية»."); } catch (e) {}
+}
+function dailyBackup() {
+  var f = DriveApp.getFileById(ss_().getId()), name = "JN نسخة احتياطية";
+  var it = DriveApp.getFoldersByName(name), dir = it.hasNext() ? it.next() : DriveApp.createFolder(name);
+  var tz = Session.getScriptTimeZone();
+  f.makeCopy("نسخة " + Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm"), dir);
+  var files = dir.getFiles(), arr = [];
+  while (files.hasNext()) arr.push(files.next());
+  arr.sort(function (a, b) { return b.getDateCreated() - a.getDateCreated(); });
+  arr.slice(14).forEach(function (x) { x.setTrashed(true); });
 }
 function sheet_(name, head) {
   var s = ss_().getSheetByName(name);
@@ -505,6 +522,19 @@ function writeKind_(code, un, head, tabName, rows) {
   sh.clearContents();
   sh.getRange(1, 1, all.length, head.length).setValues(all);
   sh.setFrozenRows(1);
+  try {
+    var idCol = head.indexOf("المعرّف") + 1;
+    if (idCol > 0) sh.hideColumns(idCol);
+    var codeCol = head.indexOf("الباركود");
+    if (codeCol >= 0 && all.length > 1) {
+      var bg = [];
+      for (var bi = 1; bi < all.length; bi++) {
+        var cd = String(all[bi][codeCol] || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+        bg.push([(tabName === "جرد" && cd.length > 12) ? "#fecaca" : null]);
+      }
+      sh.getRange(2, codeCol + 1, bg.length, 1).setBackgrounds(bg);
+    }
+  } catch (e) { console.error(String(e)); }
   // سجل دايم لكل إرسال (مابيتمسحش لما الموظف يبعت تاني)، بحد أقصى ARCH_MAX صف
   try {
     if (rows.length) {
@@ -817,6 +847,7 @@ function onOpen() {
       .addItem("➕ إنشاء كود تفعيل جديد", "newLicenseUi")
       .addItem("➕ إضافة مستخدم", "addUserUi")
       .addItem("👥 تحديث عرض المستخدمين", "refreshUsersView")
+      .addItem("💾 تفعيل النسخة الاحتياطية اليومية", "installBackup")
       .addItem("🔑 إعادة تعيين كلمة سر مستخدم", "resetPasswordUi")
       .addItem("🔍 فحص الاتصال", "diagUi")
       .addToUi();
