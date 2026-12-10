@@ -233,7 +233,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
   </div>
 </details>
 
-<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 13.6</div></div>
+<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 13.8</div></div>
 
 <div class="ov" id="ov"><div class="box"><p id="ovt"></p><button class="p" id="go" style="width:100%">ابدأ</button></div></div>
 <div class="ov" id="ovn"><div class="box"><p>اكتب اسم الملف</p><input id="fname" autocomplete="off"><div class="row"><button class="p" id="fok">حفظ</button><button id="fcancel">إلغاء</button></div></div></div>
@@ -254,7 +254,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
   <div class="cnt" id="iInfo"></div>
   <div class="cnt">⏰ نبّهني لو موظف ما بعتش من <input id="iDays" type="number" min="1" max="60" value="2" style="width:60px;display:inline-block;margin:0 4px;padding:4px"> يوم</div>
   <div id="iList"></div>
-  <div class="row"><button class="p" id="iAll">⬇ تحميل الكل Excel</button><button id="iClose">إغلاق</button></div>
+  <div class="row"><button class="p" id="iAll">⬇ تحميل الكل Excel</button><button id="iDup">🔁 المكرر بين الموظفين</button><button id="iClose">إغلاق</button></div>
 </div></div>
 <div class="ov" id="ovu"><div class="box wide">
   <p>👥 إدارة المستخدمين</p>
@@ -546,7 +546,8 @@ function setPend(p){pend=p;$("pend").className=p?"pend on":"pend";if(p)$("pimg")
 function hint(){
   var c=alnum(splitScan($("code").value).code),n=0,s=0;
   if(c)J.rows.forEach(function(r){if(alnum(r.code)===c){n++;s+=r.qty}});
-  $("hint").textContent=n?"⚠️ الباركود ده اتسجل "+n+" مرة قبل كده، مجموعها "+s:"";
+  var ln=c.length,w=ln>12?"⚠️ الرقم فيه "+ln+" خانة (أكتر من 12) - غالبًا في حرف زيادة، راجعه. ":"";
+  $("hint").textContent=w+(n?"⚠️ الباركود ده اتسجل "+n+" مرة قبل كده، مجموعها "+s:"");
   return n?"  (اتسجل "+n+" مرة، مجموعها "+s+")":"";
 }
 function jBar(){
@@ -575,7 +576,7 @@ function renderJ(){
   for(var k=0;k<ix.length&&k<lim.j;k++){
     var i2=ix[k],r=J.rows[i2],tr=document.createElement("tr");
     tr.className=sel.j[r.id]?"sel":"";
-    chk(tr,"j",r);cell(tr,i2+1);tr.appendChild(thumb(J,r,i2));codeCell(tr,r);cell(tr,r.qty,"q");cell(tr,r.time);cell(tr,"✏️","ed");rowEdit(tr,"j",i2);
+    chk(tr,"j",r);cell(tr,i2+1);tr.appendChild(thumb(J,r,i2));codeCell(tr,r,true);cell(tr,r.qty,"q");cell(tr,r.time);cell(tr,"✏️","ed");rowEdit(tr,"j",i2);
     tb.appendChild(tr);
   }
   more(tb,"j",ix.length);
@@ -605,7 +606,7 @@ function jAdd(){
   if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
   renderJ();hint();beep(1100,.12);
   var wh=[],seen={};N.rows.forEach(function(x){if(alnum(x.code)===alnum(code)){var l=x.loc||"بدون مكان";if(!seen[l]){seen[l]=1;wh.push(l)}}});
-  var base="تمت الإضافة: "+code+"  ×  "+q+(loc?" في "+loc:"");
+  var base=(alnum(code).length>12?"⚠️ الرقم فيه "+alnum(code).length+" خانة (أكتر من 12) - راجعه وعدّله من القايمة · ":"")+"تمت الإضافة: "+code+"  ×  "+q+(loc?" في "+loc:"");
   if(wh.length)show(base+" · 📦 منقولة على: "+wh.slice(0,4).join("، ")+(wh.length>4?" ...":"")+" - وجّه على اللي بعده","ok");
   else if(N.rows.length)show(base+" · ⚠️ مش لاقيها في النقل","bad");
   else show(base+" - وجّه على اللي بعده","ok");
@@ -1402,6 +1403,22 @@ $("iClose").onclick=function(){$("ovi").className="ov"};
 $("iDays").onchange=loadInv;
 $("iKj").onclick=function(){iK="j";loadInv()};$("iKn").onclick=function(){iK="n";loadInv()};
 $("iAll").onclick=function(){invXl("*","")};
+$("iDup").onclick=async function(){
+  if(iK!=="j"){iK="j";await loadInv()}
+  var box=$("iList");box.innerHTML="";$("iInfo").textContent="جاري البحث عن المكرر...";
+  try{
+    var r=await api("inv",{op:"get",kind:"j",target:"*"});if(!r)return;
+    if(!r.ok){$("iInfo").textContent=r.reason||GEN;return}
+    var m={};r.rows.forEach(function(x){var k=alnum(x.code);if(!k)return;(m[k]=m[k]||{code:x.code,by:{}});var w=m[k].by[x.user]=m[k].by[x.user]||{name:x.name,q:0,locs:{}};w.q+=x.qty;if(x.loc)w.locs[x.loc]=1});
+    var ks=Object.keys(m).filter(function(k){return Object.keys(m[k].by).length>1});
+    $("iInfo").textContent=ks.length?("قطع اتجردت عند أكتر من موظف ("+ks.length+")"):"✅ مفيش قطعة اتجردت عند أكتر من موظف";
+    ks.sort().forEach(function(k){
+      var e=m[k],row=document.createElement("div"),t=document.createElement("div");row.className="urow";t.className="ut";
+      var parts=Object.keys(e.by).map(function(u){var w=e.by[u];return w.name+": "+w.q+(Object.keys(w.locs).length?" ("+Object.keys(w.locs).join("، ")+")":"")});
+      t.textContent="🔁 "+e.code+" — "+parts.join("  |  ");row.appendChild(t);box.appendChild(row);
+    });
+  }catch(e){$("iInfo").textContent=netErr(e)}
+};
 $("uClose").onclick=function(){$("ovu").className="ov"};
 /* ================= نهاية الدخول ================= */
 
@@ -1425,8 +1442,9 @@ function updLocs(){
     rec.slice(0,6).forEach(function(l){var b=document.createElement("button");b.type="button";b.textContent=l;b.onclick=function(){$(x[1]).value=l;lsSet(x[2],l);if(x[1]==="loc")jBar()};box.appendChild(b)});
   });
 }
-function codeCell(tr,r){
+function codeCell(tr,r,chk){
   var td=cell(tr,r.code,"c");
+  if(chk&&alnum(r.code).length>12){var w=document.createElement("small");w.className="loc";w.style.color="#dc2626";w.style.fontWeight="bold";w.textContent="⚠️ "+alnum(r.code).length+" خانة - راجع الرقم";td.appendChild(w)}
   if(r.loc){var s=document.createElement("small");s.className="loc";s.textContent=r.loc;td.appendChild(s)}
   if(r.note){var n2=document.createElement("small");n2.className="loc";n2.style.color="#b45309";n2.textContent="📝 "+r.note;td.appendChild(n2)}
   return td;
