@@ -1,5 +1,5 @@
 /**
- * QR NQAL v12.9 - نظام التفعيل والمستخدمين (Apps Script)
+ * QR NQAL v13.3 - نظام التفعيل والمستخدمين (Apps Script)
  * ====================================================
  * - التطبيق بيكلّم السيرفر ده عن طريق iframe مخفي + postMessage (الأساسي)، وJSONP احتياطي.
  *   الطلب:  ?action=...&mode=iframe&nonce=...&device=...
@@ -32,7 +32,7 @@ var LIC_HEAD = ["code", "company", "phone", "email", "max_devices", "expires", "
 var USR_HEAD = ["code", "username", "password", "name", "role", "active", "pk"];
 var GEN = "تواصل مع المسؤول";
 var TOKEN_DAYS = 30, MAX_FAILS = 5, LOCK_SEC = 600;
-var VERSION = "12.9";
+var VERSION = "13.3";
 var SHEET_ID = "1HG0AsZT61zC8tDNTyrM8es1nbnYjJTMrunWkUbcCPvI";   // بيتستخدم بس لو السكربت مش مربوط بالشيت
 
 function setup() { licSheet_(); sheet_(SH_USR, USR_HEAD); refreshUsersView(); }
@@ -66,6 +66,7 @@ function run_(p, body) {
       case "list_users":  r = listUsers_(p); break;
       case "update_user": r = updateUser_(p); break;
       case "delete_user": r = deleteUser_(p); break;
+      case "inv":         r = inv_(p); break;
       case "sync_info":   r = syncInfo_(p); break;
       case "set_email":   r = setEmail_(p); break;
       case "list_devices": r = listDevices_(p); break;
@@ -115,6 +116,35 @@ function low_(s) { return String(s == null ? "" : s).trim().toLowerCase(); }
 function bool_(v) { if (v === true) return true; var s = String(v).trim().toUpperCase(); return s === "TRUE" || s === "1" || s === "YES" || s === "نعم"; }
 function role_(r) { var s = String(r || "").trim().toLowerCase(); return (s === "manager" || s === "admin" || s === "مدير") ? "manager" : "worker"; }
 function ss_() { return SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById(SHEET_ID); }
+/* المدير بس: شوف اللي الموظفين بعتوه (جرد/نقل) - آخر إرسال لكل موظف */
+function inv_(p) {
+  var a = auth_(p.token, true);
+  if (!a) return RELOGIN;
+  var kind = String(p.kind) === "n" ? "n" : "j";
+  var nm = (kind === "n" ? "نقل_" : "جرد_") + a.lic.code.replace(/[^A-Z0-9\-_]/g, "");
+  var sh = ss_().getSheetByName(nm);
+  if (!sh || sh.getLastRow() < 2) return { ok: true, list: [], rows: [] };
+  var cols = kind === "n" ? HEAD_N.length : HEAD_J.length;
+  var vals = sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(cols, sh.getLastColumn())).getValues();
+  var tz = Session.getScriptTimeZone();
+  function ts(v) { return (v instanceof Date) ? Utilities.formatDate(v, tz, "yyyy-MM-dd HH:mm") : String(v || ""); }
+  if (String(p.op) === "get") {
+    var who = String(p.target || "*"), out = [];
+    vals.forEach(function (r) {
+      if (who !== "*" && String(r[2]) !== who) return;
+      if (kind === "j") out.push({ sent: ts(r[0]), name: String(r[1]), user: String(r[2]), code: String(r[3]), qty: Number(r[4]) || 0, loc: String(r[5]), time: String(r[6]), date: String(r[7]), note: String(r[9] || "") });
+      else out.push({ sent: ts(r[0]), name: String(r[1]), user: String(r[2]), code: String(r[3]), time: String(r[4]), date: String(r[5]), loc: String(r[7] || "") });
+    });
+    return { ok: true, rows: out.slice(0, 20000) };
+  }
+  var m = {}, ord = [];
+  vals.forEach(function (r) {
+    var u = String(r[2]);
+    if (!m[u]) { m[u] = { user: u, name: String(r[1]), n: 0, qty: 0, sent: ts(r[0]) }; ord.push(u); }
+    m[u].n++; if (kind === "j") m[u].qty += Number(r[4]) || 0;
+  });
+  return { ok: true, list: ord.map(function (u) { return m[u]; }) };
+}
 function sheet_(name, head) {
   var s = ss_().getSheetByName(name);
   if (!s) { s = ss_().insertSheet(name); s.getRange(1, 1, 1, head.length).setValues([head]); s.setFrozenRows(1); }
@@ -441,9 +471,10 @@ function setEmail_(p) {
 }
 // الإرسال: النقل في ورقة لوحده والجرد في ورقة لوحده. والجرد بس بيتبعت بإيميل للمدير (لازم يكون سجّل إيميله).
 var HEAD_N = ["وقت الإرسال", "الموظف", "اسم المستخدم", "الباركود", "الوقت", "التاريخ", "المعرّف", "المكان"];
-var HEAD_J = ["وقت الإرسال", "الموظف", "اسم المستخدم", "الباركود", "العدد", "المكان", "الوقت", "التاريخ", "المعرّف"];
+var HEAD_J = ["وقت الإرسال", "الموظف", "اسم المستخدم", "الباركود", "العدد", "المكان", "الوقت", "التاريخ", "المعرّف", "ملاحظات"];
 function writeKind_(code, un, head, tabName, rows) {
   var sh = sheet_(tabName + "_" + code.replace(/[^A-Z0-9\-_]/g, ""), head), keep = [];
+  if (sh.getMaxColumns() < head.length) sh.insertColumnsAfter(sh.getMaxColumns(), head.length - sh.getMaxColumns());
   if (sh.getLastRow() > 1) keep = sh.getRange(2, 1, sh.getLastRow() - 1, head.length).getValues().filter(function (r) { return String(r[2]) !== un; });
   var all = [head].concat(keep, rows);
   sh.clearContents();
@@ -499,8 +530,8 @@ function mailJard_(to, lic, a, rows) {
   rows.forEach(function (r) { total += Number(r.qty) || 0; });
   var tz = Session.getScriptTimeZone(), now = new Date(), d = Utilities.formatDate(now, tz, "yyyy-MM-dd HH:mm");
   var fname = "جرد - " + fileSafe_(a.u.name) + " - " + Utilities.formatDate(now, tz, "yyyy-MM-dd HH-mm") + ".xlsx";
-  var data = rows.map(function (r) { return [String(r.code == null ? "" : r.code), Number(r.qty) || 0, String(r.loc == null ? "" : r.loc), String(r.time == null ? "" : r.time), String(r.date == null ? "" : r.date)]; });
-  var xl = xlsxBlob_(fname, fileSafe_(a.u.name), ["الباركود", "العدد", "المكان", "الوقت", "التاريخ"], data, 1);
+  var data = rows.map(function (r) { return [String(r.code == null ? "" : r.code), Number(r.qty) || 0, String(r.loc == null ? "" : r.loc), String(r.time == null ? "" : r.time), String(r.date == null ? "" : r.date), String(r.note == null ? "" : r.note).slice(0, 200)]; });
+  var xl = xlsxBlob_(fname, fileSafe_(a.u.name), ["الباركود", "العدد", "المكان", "الوقت", "التاريخ", "ملاحظات"], data, 1);
   var tr = rows.slice(0, 100).map(function (r) {
     return "<tr><td>" + esc_(r.code) + "</td><td>" + (Number(r.qty) || 0) + "</td><td>" + esc_(r.loc) + "</td><td>" + esc_(r.time) + "</td><td>" + esc_(r.date) + "</td></tr>";
   }).join("");
@@ -530,7 +561,7 @@ function sync_(body) {
     }
     var now = new Date(), nr = [], jr = [];
     n.forEach(function (r) { nr.push([now, a.u.name, un, cellSafe_(r.code), cellSafe_(r.time), cellSafe_(r.date), cellSafe_(r.id), cellSafe_(r.loc)]); });
-    j.forEach(function (r) { jr.push([now, a.u.name, un, cellSafe_(r.code), Number(r.qty) || 0, cellSafe_(r.loc), cellSafe_(r.time), cellSafe_(r.date), cellSafe_(r.id)]); });
+    j.forEach(function (r) { jr.push([now, a.u.name, un, cellSafe_(r.code), Number(r.qty) || 0, cellSafe_(r.loc), cellSafe_(r.time), cellSafe_(r.date), cellSafe_(r.id), cellSafe_(r.note)]); });
     if (doN) writeKind_(code, un, HEAD_N, "نقل", nr);
     if (doJ) writeKind_(code, un, HEAD_J, "جرد", jr);
     if (doJ && j.length) {

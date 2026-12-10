@@ -166,7 +166,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
 
 <h1 id="ttl">📦 النقل (مسح الباركود)</h1>
 <div id="brand" class="brand" hidden></div>
-<div class="ubar" id="ubar" hidden><span id="uname"></span><button id="bMgr" hidden>👥 إدارة المستخدمين</button><button id="bChg">🔁 تغيير المستخدم</button><button class="d" id="bOut">🚪 تسجيل خروج</button></div>
+<div class="ubar" id="ubar" hidden><span id="uname"></span><button id="bMgr" hidden>👥 إدارة المستخدمين</button><button id="bInv" hidden>📥 جرد الموظفين</button><button id="bChg">🔁 تغيير المستخدم</button><button class="d" id="bOut">🚪 تسجيل خروج</button></div>
 <div class="cam"><video id="v" playsinline muted></video><div id="reader" style="display:none"></div><div class="frame" id="fr"></div></div>
 <div class="row"><button class="s" id="swc">🔄 تبديل</button><button class="s" id="tor" style="display:none">🔦 فلاش</button><button class="s" id="snap">📸 صورة</button><button class="s" id="acc">🎯 دقة عالية</button><button class="s" id="rcam">📷 إعادة فتح</button></div>
 <div id="msg">وجّه الكاميرا على الباركود</div>
@@ -202,6 +202,8 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
     <label for="qty">العدد</label>
     <input id="qty" type="number" inputmode="numeric" min="0" step="1" placeholder="اكتب العدد">
     <div class="pend" id="pend"><img id="pimg" alt=""><span>صورة مرفقة بالسطر ده</span><button id="prm" title="شيل الصورة">✕</button></div>
+    <label for="jnote">📝 ملاحظات (اختياري)</label>
+    <input id="jnote" autocomplete="off" placeholder="مثال: دمج، تالفة، ناقصة..." maxlength="120">
     <button class="p" id="add">➕ إضافة</button>
   </div>
   <div class="cnt" id="jcnt"></div>
@@ -231,7 +233,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
   </div>
 </details>
 
-<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 13.0</div></div>
+<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 13.3</div></div>
 
 <div class="ov" id="ov"><div class="box"><p id="ovt"></p><button class="p" id="go" style="width:100%">ابدأ</button></div></div>
 <div class="ov" id="ovn"><div class="box"><p>اكتب اسم الملف</p><input id="fname" autocomplete="off"><div class="row"><button class="p" id="fok">حفظ</button><button id="fcancel">إلغاء</button></div></div></div>
@@ -239,11 +241,19 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
   <p id="et">تعديل</p>
   <label for="ecode">الباركود</label><input id="ecode" autocomplete="off" autocapitalize="characters">
   <div id="eqw"><label for="eqty">العدد</label><input id="eqty" type="number" inputmode="numeric" min="0" step="1"></div>
+  <div id="enw"><label for="enote">📝 ملاحظات</label><input id="enote" autocomplete="off" maxlength="120" style="margin-bottom:10px"></div>
   <div id="elw"><label for="eloc">المكان</label><input id="eloc" list="locs" autocomplete="off" style="margin-bottom:10px"></div>
   <img id="eimg" alt="" hidden>
   <div class="row"><button class="s" id="ecap">📸 التقط صورة جديدة</button><button class="s" id="erm">🗑 شيل الصورة</button></div>
   <div class="eerr" id="eerr"></div>
   <div class="row"><button class="p" id="esave">حفظ</button><button class="d" id="edel">حذف</button><button id="ecan">إلغاء</button></div>
+</div></div>
+<div class="ov" id="ovi"><div class="box wide">
+  <p>📥 اللي بعته الموظفين</p>
+  <div class="row"><button id="iKj" class="p">📋 الجرد</button><button id="iKn">📦 النقل</button></div>
+  <div class="cnt" id="iInfo"></div>
+  <div id="iList"></div>
+  <div class="row"><button class="p" id="iAll">⬇ تحميل الكل Excel</button><button id="iClose">إغلاق</button></div>
 </div></div>
 <div class="ov" id="ovu"><div class="box wide">
   <p>👥 إدارة المستخدمين</p>
@@ -281,6 +291,8 @@ function lib(k,have){
   }));
 }
 function needX(){return Promise.all([lib("xl",function(){return window.ExcelJS}),lib("zip",function(){return window.JSZip})])}
+function alnum(x){return String(x||"").toUpperCase().replace(/[^A-Z0-9]/g,"")}
+function fmt5(raw){var d=alnum(raw).slice(0,20),o="";for(var i=0;i<d.length;i++){if(i>0&&i%5===0)o+="-";o+=d[i]}return o}
 function p2(n){return String(n).padStart(2,"0")}
 function today(){var d=new Date();return p2(d.getDate())+"-"+p2(d.getMonth()+1)+"-"+d.getFullYear()}
 function nowT(){var d=new Date();return p2(d.getHours())+":"+p2(d.getMinutes())+":"+p2(d.getSeconds())}
@@ -456,7 +468,7 @@ function openEdit(a,i){
   $("et").textContent="تعديل السطر رقم "+(i+1);
   $("ecode").value=r.code;$("eqw").hidden=a!=="j";$("elw").hidden=false;
   if(a==="j")$("eqty").value=r.qty;
-  $("eloc").value=r.loc||"";
+  $("eloc").value=r.loc||"";$("enw").hidden=a!=="j";$("enote").value=r.note||"";
   $("eerr").textContent="";eShow(S.th[r.id]);
   if(S.th[r.id])S.full(r.id).then(function(f){if(f&&ed===tok&&ePh===undefined)eShow(f)});
   $("ove").className="ov on";
@@ -466,7 +478,7 @@ $("erm").onclick=function(){ePh=null;eShow(null)};
 $("ecan").onclick=eClose;
 $("esave").onclick=async function(){
   if(!ed)return;
-  var tok=ed,j=ed.a==="j",S=j?J:N,r=S.rows[ed.i],code=$("ecode").value.trim().toUpperCase(),q=$("eqty").value.trim();
+  var tok=ed,j=ed.a==="j",S=j?J:N,r=S.rows[ed.i],code=j?fmt5($("ecode").value):$("ecode").value.trim().toUpperCase(),q=$("eqty").value.trim();
   function err(m){$("eerr").textContent=m}
   if(!code)return err("اكتب الباركود");
   if(j){if(q===""||isNaN(q)||Number(q)<0)return err("اكتب عدد صحيح")}
@@ -477,7 +489,7 @@ $("esave").onclick=async function(){
   var oldId=r.id,th=S.th[oldId],moved=!j&&code!==oldId,full=null;
   if(moved&&ePh===undefined&&th)full=await S.full(oldId);
   if(ed!==tok)return;
-  r.code=code;if(j)r.qty=Number(q);r.loc=$("eloc").value.trim();
+  r.code=code;if(j)r.qty=Number(q);r.loc=$("eloc").value.trim();if(j)r.note=$("enote").value.trim();
   if(moved){S.del(oldId);r.id=code;if(ePh===undefined&&full)S.put(code,full,th)}
   if(ePh===null)S.del(r.id);
   else if(ePh)S.put(r.id,ePh.f,ePh.t);
@@ -531,8 +543,8 @@ $("nman").onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();nManual()
 var jL="",jA=0,pend=null;
 function setPend(p){pend=p;$("pend").className=p?"pend on":"pend";if(p)$("pimg").src=p.t}
 function hint(){
-  var c=splitScan($("code").value).code.toUpperCase(),n=0,s=0;
-  if(c)J.rows.forEach(function(r){if(r.code===c){n++;s+=r.qty}});
+  var c=alnum(splitScan($("code").value).code),n=0,s=0;
+  if(c)J.rows.forEach(function(r){if(alnum(r.code)===c){n++;s+=r.qty}});
   $("hint").textContent=n?"⚠️ الباركود ده اتسجل "+n+" مرة قبل كده، مجموعها "+s:"";
   return n?"  (اتسجل "+n+" مرة، مجموعها "+s+")":"";
 }
@@ -549,7 +561,7 @@ function jBar(){
 }
 function jMatch(r,q,qd){
   if(!q)return true;
-  if(String(r.loc||"").toUpperCase().indexOf(q)>=0)return true;
+  if(String(r.loc||"").toUpperCase().indexOf(q)>=0||String(r.note||"").toUpperCase().indexOf(q)>=0)return true;
   var c=String(r.code).toUpperCase();
   return c.indexOf(q)>=0||(qd.length>2&&c.replace(/[^A-Z0-9]/g,"").indexOf(qd)>=0);
 }
@@ -571,34 +583,34 @@ function renderJ(){
 }
 function jAdd(){
   if(!ready||!licOK)return;
-  var sp=splitScan($("code").value),code=sp.code.toUpperCase(),q=$("qty").value.trim();
+  var sp=splitScan($("code").value),code=fmt5(sp.code),q=$("qty").value.trim();
   if(q===""&&sp.qty!=="")q=sp.qty;
   if(!code){show("امسح أو اكتب الباركود","bad");$("code").focus();return}
   if(q===""||isNaN(q)||Number(q)<0){show("اكتب العدد","bad");$("qty").focus();return}
-  var loc=$("loc").value.trim();lsSet("qr_loc",loc);
-  var ex=null;for(var k=J.rows.length-1;k>=0;k--){if(J.rows[k].code===code&&(J.rows[k].loc||"")===loc){ex=J.rows[k];break}}
+  var loc=$("loc").value.trim(),note=$("jnote").value.trim();lsSet("qr_loc",loc);
+  var ex=null;for(var k=J.rows.length-1;k>=0;k--){if(alnum(J.rows[k].code)===alnum(code)&&(J.rows[k].loc||"")===loc){ex=J.rows[k];break}}
   var r;
   if(ex&&confirm("القطعة دي متسجلة"+(loc?" في "+loc:"")+" بعدد "+ex.qty+".\nموافق = اجمع "+q+" عليها (يبقى "+(ex.qty+Number(q))+")\nإلغاء = سطر جديد")){
-    ex.qty+=Number(q);ex.time=nowT();ex.date=today();r=ex;
+    ex.qty+=Number(q);ex.time=nowT();ex.date=today();r=ex;if(note)ex.note=ex.note?ex.note+" | "+note:note;
     if(pend&&!J.th[ex.id])J.put(ex.id,pend.f,pend.t);
   }else{
-    r={id:uid(),code:code,qty:Number(q),loc:loc,time:nowT(),date:today()};
+    r={id:uid(),code:code,qty:Number(q),loc:loc,time:nowT(),date:today()};if(note)r.note=note;
     if(pend)J.put(r.id,pend.f,pend.t);
     J.rows.push(r);
   }
   J.save();
   jL=code;jA=Date.now();
-  $("code").value="";$("qty").value="";setPend(null);$("fr").className="frame";
+  $("code").value="";$("qty").value="";$("jnote").value="";setPend(null);$("fr").className="frame";
   if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
   renderJ();hint();beep(1100,.12);
-  var wh=[],seen={};N.rows.forEach(function(x){if(String(x.code).toUpperCase()===code){var l=x.loc||"بدون مكان";if(!seen[l]){seen[l]=1;wh.push(l)}}});
+  var wh=[],seen={};N.rows.forEach(function(x){if(alnum(x.code)===alnum(code)){var l=x.loc||"بدون مكان";if(!seen[l]){seen[l]=1;wh.push(l)}}});
   var base="تمت الإضافة: "+code+"  ×  "+q+(loc?" في "+loc:"");
   if(wh.length)show(base+" · 📦 منقولة على: "+wh.slice(0,4).join("، ")+(wh.length>4?" ...":"")+" - وجّه على اللي بعده","ok");
   else if(N.rows.length)show(base+" · ⚠️ مش لاقيها في النقل","bad");
   else show(base+" - وجّه على اللي بعده","ok");
 }
 function jCode(raw){
-  var sp=splitScan(raw),c=sp.code.toUpperCase();
+  var sp=splitScan(raw),c=fmt5(sp.code);
   if(!c||$("code").value.trim())return;
   var t=Date.now();
   if(c===jL&&t-jA<2000){jA=t;return}
@@ -616,8 +628,8 @@ $("loc").onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();$("loc").b
 $("jsearch").oninput=function(){lim.j=100;renderJ()};
 $("code").onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();$("qty").focus()}};
 $("qty").onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();jAdd()}};
-$("code").oninput=function(){$("fr").className=$("code").value.trim()?"frame hold":"frame";hint()};
-$("clrc").onclick=function(){$("code").value="";$("qty").value="";setPend(null);$("fr").className="frame";jL="";hint();show(DEF,"")};
+$("code").oninput=function(){var v=$("code").value,f=fmt5(v);if(v!==f)$("code").value=f;$("fr").className=$("code").value.trim()?"frame hold":"frame";hint()};
+$("clrc").onclick=function(){$("code").value="";$("qty").value="";$("jnote").value="";setPend(null);$("fr").className="frame";jL="";hint();show(DEF,"")};
 $("prm").onclick=function(){setPend(null)};
 $("snap").onclick=function(){
   var d=grab();
@@ -773,6 +785,8 @@ async function buildX(app,img,ids){
   cols.push(["الباركود",24]);
   if(hasLoc)cols.push(["المكان",20]);
   if(j)cols.push(["العدد",10]);
+  var hasNote=j&&S.rows.some(function(r){return r.note&&(!set||set[r.id])});
+  if(hasNote)cols.push(["ملاحظات",26]);
   if(img)cols.push(["اسم الصورة",26]);
   cols.push(["الوقت",12],["التاريخ",14]);
   ws.columns=cols.map(function(c){return{header:c[0],width:c[1]}});
@@ -784,6 +798,7 @@ async function buildX(app,img,ids){
     v.push(String(r.code));
     if(hasLoc)v.push(r.loc||"");
     if(j)v.push(r.qty);
+    if(hasNote)v.push(r.note||"");
     if(img)v.push(nm);
     v.push(r.time,r.date);
     var row=ws.addRow(v);row.alignment=al;n++;
@@ -1059,7 +1074,7 @@ function applyUser(){
   var s=SES,b=$("brand");
   b.hidden=!s.company;b.textContent=s.company?("🏢 "+s.company):"";
   $("ubar").hidden=false;$("uname").textContent="👤 "+s.name+" — "+(s.role==="manager"?"مدير":"عامل");
-  $("bMgr").hidden=s.role!=="manager";$("pfxw").hidden=s.role!=="manager";
+  $("bMgr").hidden=s.role!=="manager";$("bInv").hidden=s.role!=="manager";$("pfxw").hidden=s.role!=="manager";
   eachQ(".mgr",function(e){e.hidden=!canExp()});$("jwk").hidden=canExp();
 }
 function startSession(ses,fromForm){
@@ -1321,6 +1336,44 @@ $("uAdd").onclick=async function(){
   await loadUsers();if(msg)$("uerr").textContent=msg;
 };
 $("bMgr").onclick=function(){if(!licOK||!SES||SES.role!=="manager")return;$("ovu").className="ov on";loadUsers()};
+var iK="j",iL=[];
+async function loadInv(){
+  $("iList").innerHTML="";$("iInfo").textContent="جاري التحميل...";
+  $("iKj").className=iK==="j"?"p":"";$("iKn").className=iK==="n"?"p":"";
+  try{
+    var r=await api("inv",{op:"list",kind:iK});if(!r)return;
+    if(!r.ok){$("iInfo").textContent=r.reason||GEN;return}
+    iL=r.list;$("iInfo").textContent=iL.length?("آخر إرسال لكل موظف ("+iL.length+")"):"لسه محدش بعت "+(iK==="j"?"جرد":"نقل");
+    iL.forEach(function(u){
+      var row=document.createElement("div"),t=document.createElement("div"),bt=document.createElement("div");
+      row.className="urow";t.className="ut";bt.className="ub";
+      t.textContent="👤 "+u.name+" ("+u.user+") — "+u.n+(iK==="j"?" بند · مجموع "+u.qty:" باركود")+" — "+u.sent;
+      var b=document.createElement("button");b.className="p";b.textContent="⬇ Excel";b.onclick=function(){invXl(u.user,u.name)};bt.appendChild(b);
+      row.appendChild(t);row.appendChild(bt);$("iList").appendChild(row);
+    });
+  }catch(e){$("iInfo").textContent=netErr(e)}
+}
+async function invXl(target,nm){
+  try{
+    show("جاري تجهيز الملف...","");
+    var r=await api("inv",{op:"get",kind:iK,target:target});if(!r)return;
+    if(!r.ok||!r.rows.length){show(r.reason||"مفيش بيانات","bad");return}
+    await lib("xl",function(){return window.ExcelJS});
+    var wb=new ExcelJS.Workbook(),ws=wb.addWorksheet(iK==="j"?"جرد":"نقل",{views:[{rightToLeft:true}]}),j=iK==="j",al={vertical:"middle",horizontal:"center"};
+    var all=target==="*",hd=(all?["الموظف"]:[]).concat(["الباركود"],j?["العدد"]:[],["المكان"],j?["ملاحظات"]:[],["الوقت","التاريخ","وقت الإرسال"]);
+    ws.columns=hd.map(function(h){return{header:h,width:h==="الباركود"?24:(h==="ملاحظات"?28:16)}});
+    ws.getRow(1).font={bold:true};ws.getRow(1).alignment=al;
+    r.rows.forEach(function(x){ws.addRow((all?[x.name]:[]).concat([x.code],j?[x.qty]:[],[x.loc],j?[x.note]:[],[x.time,x.date,x.sent])).alignment=al});
+    var buf=await wb.xlsx.writeBuffer(),cm=company();
+    var fn=(cm?cm+" ":"")+(j?"جرد ":"نقل ")+(all?"كل الموظفين":nm)+" "+today();
+    download(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),fn.replace(/[\\\/:*?"<>|]/g,"-")+".xlsx");
+    show("تم الحفظ: "+fn+".xlsx ("+r.rows.length+" صف)","ok");
+  }catch(e){show("تعذّر التحميل","bad")}
+}
+$("bInv").onclick=function(){if(!licOK||!SES||SES.role!=="manager")return;$("ovi").className="ov on";loadInv()};
+$("iClose").onclick=function(){$("ovi").className="ov"};
+$("iKj").onclick=function(){iK="j";loadInv()};$("iKn").onclick=function(){iK="n";loadInv()};
+$("iAll").onclick=function(){invXl("*","")};
 $("uClose").onclick=function(){$("ovu").className="ov"};
 /* ================= نهاية الدخول ================= */
 
@@ -1347,6 +1400,7 @@ function updLocs(){
 function codeCell(tr,r){
   var td=cell(tr,r.code,"c");
   if(r.loc){var s=document.createElement("small");s.className="loc";s.textContent=r.loc;td.appendChild(s)}
+  if(r.note){var n2=document.createElement("small");n2.className="loc";n2.style.color="#b45309";n2.textContent="📝 "+r.note;td.appendChild(n2)}
   return td;
 }
 async function doBackup(){
@@ -1407,7 +1461,7 @@ async function doSync(){
       if(r0.ok&&!r0.mailSet){show(SES.role==="manager"?"سجّل إيميلك الأول: 👥 إدارة المستخدمين ← إيميل المدير":"المدير لازم يسجّل إيميله الأول (من 👥 إدارة المستخدمين) عشان الجرد يوصله","bad");return}
     }
     var sid=uid(),pl={token:SES.token,sid:sid,kind:kind};
-    if(kind==="j")pl.j=rows.map(function(r){return{code:r.code,qty:r.qty,loc:r.loc||"",time:r.time,date:r.date,id:r.id}});
+    if(kind==="j")pl.j=rows.map(function(r){return{code:r.code,qty:r.qty,loc:r.loc||"",time:r.time,date:r.date,id:r.id,note:r.note||""}});
     else pl.n=rows.map(function(r){return{code:r.code,loc:r.loc||"",time:r.time,date:r.date,id:r.id}});
     await fetch(API,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(pl)});
     for(var k=0;k<6;k++){          // الرد مش مقروء (no-cors) فبنأكد من السيرفر
