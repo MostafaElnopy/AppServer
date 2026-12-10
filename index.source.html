@@ -84,6 +84,7 @@ td.ed{font-size:15px}
 .sbar select{margin:0;flex:1;min-width:0;font-weight:700;font-size:16px;padding:11px 8px;border:2px solid var(--ac)}
 .sbar button{flex:0 0 auto;padding:11px 13px}
 .sbh{font-size:12px;color:var(--mut);text-align:center;margin:2px 0 6px;min-height:16px}
+.jbar{background:#eef6ff;border:1.5px solid #b6d4fb;border-radius:12px;padding:10px 12px;margin:0 0 10px;font-size:14px;line-height:1.6}.jbar b{font-size:17px;color:#1d4fa0;direction:ltr;unicode-bidi:plaintext}.jbar.on{background:#ecfdf3;border-color:#86e0a8}.jbar.on b{color:#0b7a3a}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
 .chips button{flex:0 0 auto;padding:6px 10px;font-size:12px;border-radius:20px;font-weight:600}
 .bulk{flex-wrap:wrap}
@@ -181,16 +182,17 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
   </div>
   <div class="inl"><input id="nman" placeholder="إدخال يدوي للباركود" autocomplete="off" autocapitalize="characters" enterkeyhint="done"><button class="p w" id="nadd">إضافة</button></div>
   <div class="cnt" id="ncnt"></div>
-  <div class="bulk" id="nbk" hidden><span id="nbn"></span><button class="be" data-a="n">✏️ تعديل</button><button class="bl" data-a="n">📍 مكان</button><button class="bs" data-a="n">💾 حفظ</button><button class="d bd" data-a="n">🗑 حذف</button><button class="bc" data-a="n">✕</button></div>
+  <div class="bulk" id="nbk" hidden><span id="nbn"></span><button class="be" data-a="n">✏️ تعديل</button><button class="bl" data-a="n">📍 مكان</button><button class="bs mgr" data-a="n" hidden>💾 حفظ</button><button class="d bd" data-a="n">🗑 حذف</button><button class="bc" data-a="n">✕</button></div>
   <div class="list"><table><thead><tr><th><input type="checkbox" class="all" data-a="n"></th><th>مسلسل</th><th>الصورة</th><th>الباركود</th><th>الوقت</th><th>التاريخ</th><th></th></tr></thead><tbody id="ntb"></tbody></table></div>
-  <div class="row"><button class="p ex" data-a="n" data-m="xlsx0">📊 تصدير Excel بدون صور (سريع)</button></div>
-  <div class="row"><button class="ex" data-a="n" data-m="zip">ZIP (إكسل + صور)</button><button class="ex" data-a="n" data-m="xlsx">Excel بالصور</button></div>
+  <div class="row mgr" hidden><button class="p ex" data-a="n" data-m="xlsx0">📊 تصدير Excel بدون صور (سريع)</button></div>
+  <div class="row mgr" hidden><button class="ex" data-a="n" data-m="zip">ZIP (إكسل + صور)</button><button class="ex" data-a="n" data-m="xlsx">Excel بالصور</button></div>
   <div class="row"><button class="un" data-a="n">حذف آخر واحد</button><button class="d cl" data-a="n">🆕 رقم جديد</button></div>
 </section>
 
 <section id="pj" hidden>
   <div class="card">
-    <label for="loc">المكان / المخزن (اختياري)</label>
+    <div class="jbar" id="jbar">📍 اكتب أو اختار الرف الأول، وبعدين امسح القطع اللي عليه</div>
+    <label for="loc">📍 المكان / الرف الحالي (بيفضل ثابت لحد ما تغيّره)</label>
     <input id="loc" list="locs" autocomplete="off" placeholder="مثال: مخزن 1 - رف A" style="margin-bottom:10px;font-size:15px">
     <datalist id="locs"></datalist>
     <div class="chips" id="jchips"></div>
@@ -203,10 +205,12 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
     <button class="p" id="add">➕ إضافة</button>
   </div>
   <div class="cnt" id="jcnt"></div>
-  <div class="bulk" id="jbk" hidden><span id="jbn"></span><button class="be" data-a="j">✏️ تعديل</button><button class="bl" data-a="j">📍 مكان</button><button class="bs" data-a="j">💾 حفظ</button><button class="d bd" data-a="j">🗑 حذف</button><button class="bc" data-a="j">✕</button></div>
+  <input id="jsearch" placeholder="🔎 ابحث برقم القطعة أو المكان..." autocomplete="off" style="margin-bottom:8px">
+  <div class="bulk" id="jbk" hidden><span id="jbn"></span><button class="be" data-a="j">✏️ تعديل</button><button class="bl" data-a="j">📍 مكان</button><button class="bs mgr" data-a="j" hidden>💾 حفظ</button><button class="d bd" data-a="j">🗑 حذف</button><button class="bc" data-a="j">✕</button></div>
   <div class="list"><table><thead><tr><th><input type="checkbox" class="all" data-a="j"></th><th>#</th><th>الصورة</th><th>الباركود</th><th>العدد</th><th>الوقت</th><th></th></tr></thead><tbody id="jtb"></tbody></table></div>
-  <div class="row"><button class="p ex" data-a="j" data-m="xlsx0">📊 تصدير Excel بدون صور (سريع)</button></div>
-  <div class="row"><button class="ex" data-a="j" data-m="zip">ZIP (إكسل + صور)</button><button class="ex" data-a="j" data-m="xlsx">Excel بالصور</button></div>
+  <div class="row mgr" hidden><button class="p ex" data-a="j" data-m="xlsx0">📊 تصدير Excel بدون صور (سريع)</button></div>
+  <div class="row mgr" hidden><button class="ex" data-a="j" data-m="zip">ZIP (إكسل + صور)</button><button class="ex" data-a="j" data-m="xlsx">Excel بالصور</button></div>
+  <div class="cnt" id="jwk" hidden>🔒 التصدير للمدير فقط. اضغط «📧 إرسال الجرد للمدير» تحت وهو هيوصله.</div>
   <div class="row"><button class="un" data-a="j">حذف آخر واحد</button><button class="d cl" data-a="j">🆕 رقم جديد</button></div>
 </section>
 
@@ -227,7 +231,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
   </div>
 </details>
 
-<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 12.9</div></div>
+<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 13.0</div></div>
 
 <div class="ov" id="ov"><div class="box"><p id="ovt"></p><button class="p" id="go" style="width:100%">ابدأ</button></div></div>
 <div class="ov" id="ovn"><div class="box"><p>اكتب اسم الملف</p><input id="fname" autocomplete="off"><div class="row"><button class="p" id="fok">حفظ</button><button id="fcancel">إلغاء</button></div></div></div>
@@ -395,6 +399,7 @@ function Store(key,dbn,byCode){
 }
 var N=null,J=null,SES=null,sfx="",sessGen=0;
 var sel={n:{},j:{}},lim={n:100,j:100};
+function canExp(){return !!SES&&SES.role==="manager"}
 function selCount(a){return Object.keys(sel[a]).length}
 function prune(a){var S=a==="n"?N:J,m={};S.rows.forEach(function(r){m[r.id]=1});for(var k in sel[a])if(!m[k])delete sel[a][k]}
 function updBulk(a){
@@ -531,18 +536,38 @@ function hint(){
   $("hint").textContent=n?"⚠️ الباركود ده اتسجل "+n+" مرة قبل كده، مجموعها "+s:"";
   return n?"  (اتسجل "+n+" مرة، مجموعها "+s+")":"";
 }
+function jBar(){
+  var l=($("loc").value||"").trim(),bar=$("jbar"),n=0,q=0;
+  bar.innerHTML="";
+  if(!l){bar.className="jbar";bar.textContent="📍 اكتب أو اختار الرف الأول، وبعدين امسح القطع اللي عليه";return}
+  J.rows.forEach(function(r){if((r.loc||"")===l){n++;q+=r.qty}});
+  bar.className="jbar on";
+  bar.appendChild(document.createTextNode("📍 الرف الحالي: "));
+  var bb=document.createElement("b");bb.textContent=l;bar.appendChild(bb);
+  bar.appendChild(document.createElement("br"));
+  bar.appendChild(document.createTextNode("اتجرد عليه: "+n+" بند · مجموع "+q));
+}
+function jMatch(r,q,qd){
+  if(!q)return true;
+  if(String(r.loc||"").toUpperCase().indexOf(q)>=0)return true;
+  var c=String(r.code).toUpperCase();
+  return c.indexOf(q)>=0||(qd.length>2&&c.replace(/[^A-Z0-9]/g,"").indexOf(qd)>=0);
+}
 function renderJ(){
   prune("j");
   var tb=$("jtb");tb.innerHTML="";var len=J.rows.length,sum=0;
+  var q=($("jsearch").value||"").trim().toUpperCase(),qd=q.replace(/[^A-Z0-9]/g,""),ix=[],ms=0;
   J.rows.forEach(function(r){sum+=r.qty});
-  for(var i=len-1;i>=Math.max(0,len-lim.j);i--){
-    var r=J.rows[i],tr=document.createElement("tr");
+  for(var i=len-1;i>=0;i--){if(jMatch(J.rows[i],q,qd)){ix.push(i);ms+=J.rows[i].qty}}
+  for(var k=0;k<ix.length&&k<lim.j;k++){
+    var i2=ix[k],r=J.rows[i2],tr=document.createElement("tr");
     tr.className=sel.j[r.id]?"sel":"";
-    chk(tr,"j",r);cell(tr,i+1);tr.appendChild(thumb(J,r,i));codeCell(tr,r);cell(tr,r.qty,"q");cell(tr,r.time);cell(tr,"✏️","ed");rowEdit(tr,"j",i);
+    chk(tr,"j",r);cell(tr,i2+1);tr.appendChild(thumb(J,r,i2));codeCell(tr,r);cell(tr,r.qty,"q");cell(tr,r.time);cell(tr,"✏️","ed");rowEdit(tr,"j",i2);
     tb.appendChild(tr);
   }
-  more(tb,"j",len);
-  $("jcnt").textContent="عدد البنود: "+len+"  |  مجموع الكميات: "+sum;updBulk("j");updLocs();
+  more(tb,"j",ix.length);
+  $("jcnt").textContent=q?("نتيجة البحث: "+ix.length+" بند · مجموع "+ms+"  (من "+len+" بند)"):"عدد البنود: "+len+"  |  مجموع الكميات: "+sum;
+  updBulk("j");updLocs();jBar();
 }
 function jAdd(){
   if(!ready||!licOK)return;
@@ -550,13 +575,27 @@ function jAdd(){
   if(q===""&&sp.qty!=="")q=sp.qty;
   if(!code){show("امسح أو اكتب الباركود","bad");$("code").focus();return}
   if(q===""||isNaN(q)||Number(q)<0){show("اكتب العدد","bad");$("qty").focus();return}
-  var r={id:uid(),code:code,qty:Number(q),loc:$("loc").value.trim(),time:nowT(),date:today()};lsSet("qr_loc",r.loc);
-  if(pend)J.put(r.id,pend.f,pend.t);
-  J.rows.push(r);J.save();
+  var loc=$("loc").value.trim();lsSet("qr_loc",loc);
+  var ex=null;for(var k=J.rows.length-1;k>=0;k--){if(J.rows[k].code===code&&(J.rows[k].loc||"")===loc){ex=J.rows[k];break}}
+  var r;
+  if(ex&&confirm("القطعة دي متسجلة"+(loc?" في "+loc:"")+" بعدد "+ex.qty+".\nموافق = اجمع "+q+" عليها (يبقى "+(ex.qty+Number(q))+")\nإلغاء = سطر جديد")){
+    ex.qty+=Number(q);ex.time=nowT();ex.date=today();r=ex;
+    if(pend&&!J.th[ex.id])J.put(ex.id,pend.f,pend.t);
+  }else{
+    r={id:uid(),code:code,qty:Number(q),loc:loc,time:nowT(),date:today()};
+    if(pend)J.put(r.id,pend.f,pend.t);
+    J.rows.push(r);
+  }
+  J.save();
   jL=code;jA=Date.now();
   $("code").value="";$("qty").value="";setPend(null);$("fr").className="frame";
   if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
-  renderJ();hint();beep(1100,.12);show("تمت الإضافة: "+code+"  ×  "+r.qty,"ok");
+  renderJ();hint();beep(1100,.12);
+  var wh=[],seen={};N.rows.forEach(function(x){if(String(x.code).toUpperCase()===code){var l=x.loc||"بدون مكان";if(!seen[l]){seen[l]=1;wh.push(l)}}});
+  var base="تمت الإضافة: "+code+"  ×  "+q+(loc?" في "+loc:"");
+  if(wh.length)show(base+" · 📦 منقولة على: "+wh.slice(0,4).join("، ")+(wh.length>4?" ...":"")+" - وجّه على اللي بعده","ok");
+  else if(N.rows.length)show(base+" · ⚠️ مش لاقيها في النقل","bad");
+  else show(base+" - وجّه على اللي بعده","ok");
 }
 function jCode(raw){
   var sp=splitScan(raw),c=sp.code.toUpperCase();
@@ -571,6 +610,10 @@ function jCode(raw){
   $("qty").focus();
 }
 $("add").onclick=jAdd;
+$("loc").oninput=function(){lsSet("qr_loc",$("loc").value.trim());jBar()};
+$("loc").onchange=jBar;
+$("loc").onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();$("loc").blur();$("code").focus()}};
+$("jsearch").oninput=function(){lim.j=100;renderJ()};
 $("code").onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();$("qty").focus()}};
 $("qty").onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();jAdd()}};
 $("code").oninput=function(){$("fr").className=$("code").value.trim()?"frame hold":"frame";hint()};
@@ -820,6 +863,7 @@ function download(blob,name){
 }
 var exA="n",exM="xlsx",exSel=null;
 async function doExport(base){
+  if(!canExp()){show("التصدير للمدير فقط","bad");return}
   try{
     show("جاري تجهيز الملف...","");
     var img=exM!=="xlsx0";
@@ -840,7 +884,7 @@ async function doExport(base){
 function dname(){return (company()?company()+" ":"")+(exA==="n"?"qr nqal ":"جرد ")+today()}
 Array.prototype.forEach.call(document.querySelectorAll(".ex"),function(b){
   b.onclick=function(){
-    if(!licOK)return;exA=b.getAttribute("data-a");exM=b.getAttribute("data-m");exSel=null;
+    if(!licOK)return;if(!canExp()){show("التصدير للمدير فقط","bad");return}exA=b.getAttribute("data-a");exM=b.getAttribute("data-m");exSel=null;
     var S=exA==="n"?N:J;
     if(!S.rows.length){show("مفيش بيانات للتصدير","bad");return}
     openName();
@@ -898,7 +942,7 @@ eachQ(".bl",function(b){b.onclick=function(){
   S.save();refresh(a);show("اتغيّر المكان لـ "+n+" سطر"+(v?" ← "+v:""),"ok");
 }});
 eachQ(".bs",function(b){b.onclick=function(){
-  var a=b.getAttribute("data-a");if(!licOK||!selCount(a))return;
+  var a=b.getAttribute("data-a");if(!licOK||!selCount(a))return;if(!canExp()){show("التصدير للمدير فقط","bad");return}
   exA=a;exM="xlsx0";exSel=Object.keys(sel[a]);openName();
 }});
 
@@ -1016,6 +1060,7 @@ function applyUser(){
   b.hidden=!s.company;b.textContent=s.company?("🏢 "+s.company):"";
   $("ubar").hidden=false;$("uname").textContent="👤 "+s.name+" — "+(s.role==="manager"?"مدير":"عامل");
   $("bMgr").hidden=s.role!=="manager";$("pfxw").hidden=s.role!=="manager";
+  eachQ(".mgr",function(e){e.hidden=!canExp()});$("jwk").hidden=canExp();
 }
 function startSession(ses,fromForm){
   var gen=++sessGen;
@@ -1296,7 +1341,7 @@ function updLocs(){
   dl.innerHTML="";Object.keys(m).forEach(function(k){var o=document.createElement("option");o.value=k;dl.appendChild(o)});
   [["nchips","nloc","qr_nloc"],["jchips","loc","qr_loc"]].forEach(function(x){
     var box=$(x[0]);box.innerHTML="";
-    rec.slice(0,6).forEach(function(l){var b=document.createElement("button");b.type="button";b.textContent=l;b.onclick=function(){$(x[1]).value=l;lsSet(x[2],l)};box.appendChild(b)});
+    rec.slice(0,6).forEach(function(l){var b=document.createElement("button");b.type="button";b.textContent=l;b.onclick=function(){$(x[1]).value=l;lsSet(x[2],l);if(x[1]==="loc")jBar()};box.appendChild(b)});
   });
 }
 function codeCell(tr,r){
