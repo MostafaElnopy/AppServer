@@ -185,7 +185,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
     <div class="inl" style="margin-top:6px"><input id="nn1" placeholder="ملاحظة 1 (اختياري)" autocomplete="off" maxlength="120"><input id="nn2" placeholder="ملاحظة 2 (اختياري)" autocomplete="off" maxlength="120"></div>
     <datalist id="clis"></datalist>
   </div>
-  <div class="inl"><input id="nman" placeholder="إدخال يدوي للباركود" autocomplete="off" autocapitalize="characters" enterkeyhint="done"><button class="p w" id="nadd">إضافة</button></div>
+  <div class="inl"><input id="nman" placeholder="إدخال يدوي للباركود" autocomplete="off" autocapitalize="characters" enterkeyhint="done"><button class="x" id="upn" type="button" title="جيب آخر باركود واعدّل عليه" style="flex:0 0 52px">⬆</button><button class="p w" id="nadd">إضافة</button></div>
   <div class="cnt" id="ncnt"></div>
   <div class="bulk" id="nbk" hidden><span id="nbn"></span><button class="be" data-a="n">✏️ تعديل</button><button class="bl" data-a="n">📍 مكان</button><button class="bs mgr" data-a="n" hidden>💾 حفظ</button><button class="d bd" data-a="n">🗑 حذف</button><button class="bc" data-a="n">✕</button></div>
   <div class="list"><table><thead><tr><th><input type="checkbox" class="all" data-a="n"></th><th>مسلسل</th><th>الصورة</th><th>الباركود</th><th>الوقت</th><th>التاريخ</th><th></th></tr></thead><tbody id="ntb"></tbody></table></div>
@@ -204,7 +204,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
     <datalist id="locs"></datalist>
     <div class="chips" id="jchips"></div>
     <label for="code">الباركود (امسحه بالكاميرا أو اكتبه يدوي)</label>
-    <div class="inl"><input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="الباركود"><button class="x" id="clrc" title="مسح">✕</button></div>
+    <div class="inl"><input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="الباركود"><button class="x" id="upj" type="button" title="جيب آخر باركود واعدّل عليه">⬆</button><button class="x" id="clrc" title="مسح">✕</button></div>
     <div id="hint"></div>
     <label for="qty">العدد</label>
     <input id="qty" type="number" inputmode="numeric" min="0" step="1" placeholder="اكتب العدد">
@@ -241,7 +241,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
   </div>
 </details>
 
-<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 13.14</div></div>
+<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 13.15</div></div>
 
 <div class="ov" id="ov"><div class="box"><p id="ovt"></p><button class="p" id="go" style="width:100%">ابدأ</button></div></div>
 <div class="ov" id="ovn"><div class="box"><p>اكتب اسم الملف</p><input id="fname" autocomplete="off"><div class="row"><button class="p" id="fok">حفظ</button><button id="fcancel">إلغاء</button></div></div></div>
@@ -550,8 +550,22 @@ function nCode(raw,manual){
   N.rows.push(rw);
   N.save();beep(1100,.12);show(code+(nl?"  📍 "+nl:""),"ok");renderN();
 }
+/* ⬆ : بيجيب آخر باركود اتسجّل في الخانة وانت تعدّل عليه (غالبًا سريال). كل ضغطة زيادة = أقدم. */
+function fmtKeep(el,fn){var v=el.value,pos=el.selectionStart,k=0;try{k=v.slice(0,pos).replace(/[^A-Za-z0-9]/g,"").length}catch(e){}var f=fn(v);if(f===v)return;el.value=f;var i=0,n=0;if(k>0){for(i=0;i<f.length;i++){if(/[A-Za-z0-9]/.test(f[i]))n++;if(n===k){i++;break}}}try{el.setSelectionRange(i,i)}catch(e){}}
+var upBusy=false;
+function upLast(inp,getRows,fmtFn,st){
+  var rows=getRows()||[];if(!rows.length){show("مفيش باركود متسجّل قبل كده","bad");return}
+  st.i=(st.i+1)%Math.min(rows.length,30);
+  var c=String(rows[rows.length-1-st.i].code||""),el=$(inp);
+  el.value=fmtFn?fmtFn(c):c;upBusy=true;el.dispatchEvent(new Event("input"));upBusy=false;el.focus();
+  try{el.setSelectionRange(el.value.length,el.value.length)}catch(e){}
+}
+var upSn={i:-1},upSj={i:-1};
 function nManual(){if(!ready||!licOK)return;var i=$("nman"),v=i.value.trim();if(!v)return;nCode(v,true);i.value="";i.focus()}
 $("nadd").onclick=nManual;
+$("nman").addEventListener("input",function(){if(!upBusy)upSn.i=-1});$("code").addEventListener("input",function(){if(!upBusy)upSj.i=-1});
+$("upn").onclick=function(){if(!ready||!licOK)return;upLast("nman",function(){return N.rows},null,upSn)}
+$("upj").onclick=function(){if(!ready||!licOK)return;upLast("code",function(){return J.rows},null,upSj)}
 $("nman").onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();nManual()}};
 
 /* ================= الجرد (التكرار مقبول) ================= */
@@ -644,7 +658,7 @@ $("loc").onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();$("loc").b
 $("jsearch").oninput=function(){lim.j=100;renderJ()};
 $("code").onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();$("qty").focus()}};
 $("qty").onkeydown=function(e){if(e.key==="Enter"){e.preventDefault();jAdd()}};
-$("code").oninput=function(){var v=$("code").value,f=fmt5(v);if(v!==f)$("code").value=f;$("fr").className=$("code").value.trim()?"frame hold":"frame";hint()};
+$("code").oninput=function(){fmtKeep($("code"),fmt5);$("fr").className=$("code").value.trim()?"frame hold":"frame";hint()};
 $("clrc").onclick=function(){$("code").value="";$("qty").value="";$("jnote").value="";setPend(null);$("fr").className="frame";jL="";hint();show(DEF,"")};
 $("prm").onclick=function(){setPend(null)};
 $("snap").onclick=function(){
