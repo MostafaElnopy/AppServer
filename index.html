@@ -179,6 +179,11 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
     <label for="nloc">📍 المكان (مكان الكراتين دي - بيتسجّل مع كل باركود)</label>
     <input id="nloc" list="locs" autocomplete="off" placeholder="مثال: مخزن 1 - رف A" style="margin-bottom:6px;font-size:15px">
     <div class="chips" id="nchips"></div>
+    <label for="ncli" style="margin-top:8px">👤 اسم العميل (اختياري)</label>
+    <input id="ncli" list="clis" autocomplete="off" placeholder="مثال: محمد" style="margin-bottom:6px;font-size:15px" maxlength="60">
+    <div class="chips" id="cchips"></div>
+    <div class="inl" style="margin-top:6px"><input id="nn1" placeholder="ملاحظة 1 (اختياري)" autocomplete="off" maxlength="120"><input id="nn2" placeholder="ملاحظة 2 (اختياري)" autocomplete="off" maxlength="120"></div>
+    <datalist id="clis"></datalist>
   </div>
   <div class="inl"><input id="nman" placeholder="إدخال يدوي للباركود" autocomplete="off" autocapitalize="characters" enterkeyhint="done"><button class="p w" id="nadd">إضافة</button></div>
   <div class="cnt" id="ncnt"></div>
@@ -186,6 +191,8 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
   <div class="list"><table><thead><tr><th><input type="checkbox" class="all" data-a="n"></th><th>مسلسل</th><th>الصورة</th><th>الباركود</th><th>الوقت</th><th>التاريخ</th><th></th></tr></thead><tbody id="ntb"></tbody></table></div>
   <div class="row mgr" hidden><button class="p ex" data-a="n" data-m="xlsx0">📊 تصدير Excel بدون صور (سريع)</button></div>
   <div class="row mgr" hidden><button class="ex" data-a="n" data-m="zip">ZIP (إكسل + صور)</button><button class="ex" data-a="n" data-m="xlsx">Excel بالصور</button></div>
+  <div class="row"><button class="p" id="nWa">📲 تنزيل / واتساب (Excel)</button></div>
+  <div class="cnt" id="nmLine" style="margin:8px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>📧 إيميل النقل:</span><b id="nmVal" dir="ltr" style="flex:1;min-width:120px">...</b><button type="button" id="nmBtn2" style="padding:6px 12px">تسجيل / تعديل</button></div>
   <div class="row"><button class="un" data-a="n">حذف آخر واحد</button><button class="d cl" data-a="n">🆕 رقم جديد</button></div>
 </section>
 
@@ -234,7 +241,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
   </div>
 </details>
 
-<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 13.12</div></div>
+<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 13.14</div></div>
 
 <div class="ov" id="ov"><div class="box"><p id="ovt"></p><button class="p" id="go" style="width:100%">ابدأ</button></div></div>
 <div class="ov" id="ovn"><div class="box"><p>اكتب اسم الملف</p><input id="fname" autocomplete="off"><div class="row"><button class="p" id="fok">حفظ</button><button id="fcancel">إلغاء</button></div></div></div>
@@ -243,6 +250,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
   <label for="ecode">الباركود</label><input id="ecode" autocomplete="off" autocapitalize="characters">
   <div id="eqw"><label for="eqty">العدد</label><input id="eqty" type="number" inputmode="numeric" min="0" step="1"></div>
   <div id="enw"><label for="enote">📝 ملاحظات</label><input id="enote" autocomplete="off" maxlength="120" style="margin-bottom:10px"></div>
+  <div id="ecw"><label for="ecli">👤 العميل</label><input id="ecli" autocomplete="off" maxlength="60" style="margin-bottom:10px"><label for="en1">📝 ملاحظة 1</label><input id="en1" autocomplete="off" maxlength="120" style="margin-bottom:10px"><label for="en2">📝 ملاحظة 2</label><input id="en2" autocomplete="off" maxlength="120" style="margin-bottom:10px"></div>
   <div id="elw"><label for="eloc">المكان</label><input id="eloc" list="locs" autocomplete="off" style="margin-bottom:10px"></div>
   <img id="eimg" alt="" hidden>
   <div class="row"><button class="s" id="ecap">📸 التقط صورة جديدة</button><button class="s" id="erm">🗑 شيل الصورة</button></div>
@@ -276,7 +284,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
   <button id="uClose" style="width:100%">إغلاق</button>
 </div></div>
 <div class="ov" id="ovm"><div class="box"><p>📧 سجّل إيميلك</p><div class="cnt" style="margin-bottom:10px">لازم تحط إيميل عشان جرد كل موظف يوصلك (ملف Excel باسم الموظف).</div><input id="mmail" type="email" inputmode="email" dir="ltr" placeholder="name@example.com" autocapitalize="off" spellcheck="false" autocomplete="email"><div class="eerr" id="mmerr"></div><div class="row"><button class="p" id="mmOk">حفظ</button><button id="mmLater">بعدين</button></div></div></div>
-<div class="ov" id="ovn"><div class="box"><p>📧 إيميل النقل</p><div class="cnt" style="margin-bottom:10px" id="nmTxt">سجّل إيميلك وملف النقل (Excel) هيوصلك عليه كل ما تبعت.</div><input id="nmail" type="email" inputmode="email" dir="ltr" placeholder="name@example.com" autocapitalize="off" spellcheck="false" autocomplete="email"><div class="eerr" id="nmerr"></div><div class="row"><button class="p" id="nmOk">حفظ</button><button id="nmSkip">ابعت من غير إيميل</button><button id="nmCancel">إلغاء</button></div></div></div>
+<div class="ov" id="ovnm"><div class="box"><p>📧 إيميل النقل</p><div class="cnt" style="margin-bottom:10px" id="nmTxt">سجّل إيميلك وملف النقل (Excel) هيوصلك عليه كل ما تبعت.</div><input id="nmail" type="email" inputmode="email" dir="ltr" placeholder="name@example.com" autocapitalize="off" spellcheck="false" autocomplete="email"><div class="eerr" id="nmerr"></div><div class="row"><button class="p" id="nmOk">حفظ</button><button id="nmSkip">ابعت من غير إيميل</button><button id="nmCancel">إلغاء</button></div></div></div>
 <div class="ov" id="pv"><div class="box"><div id="pvi"></div><button class="p" id="pvc">إغلاق</button></div></div>
 
 <script>
@@ -471,7 +479,7 @@ function openEdit(a,i){
   $("et").textContent="تعديل السطر رقم "+(i+1);
   $("ecode").value=r.code;$("eqw").hidden=a!=="j";$("elw").hidden=false;
   if(a==="j")$("eqty").value=r.qty;
-  $("eloc").value=r.loc||"";$("enw").hidden=a!=="j";$("enote").value=r.note||"";
+  $("eloc").value=r.loc||"";$("ecw").hidden=a!=="n";$("ecli").value=r.cli||"";$("en1").value=r.n1||"";$("en2").value=r.n2||"";$("enw").hidden=a!=="j";$("enote").value=r.note||"";
   $("eerr").textContent="";eShow(S.th[r.id]);
   if(S.th[r.id])S.full(r.id).then(function(f){if(f&&ed===tok&&ePh===undefined)eShow(f)});
   $("ove").className="ov on";
@@ -493,6 +501,7 @@ $("esave").onclick=async function(){
   if(moved&&ePh===undefined&&th)full=await S.full(oldId);
   if(ed!==tok)return;
   r.code=code;if(j)r.qty=Number(q);r.loc=$("eloc").value.trim();if(j)r.note=$("enote").value.trim();
+  if(!j){var v1=$("ecli").value.trim(),v2=$("en1").value.trim(),v3=$("en2").value.trim();if(v1)r.cli=v1;else delete r.cli;if(v2)r.n1=v2;else delete r.n1;if(v3)r.n2=v3;else delete r.n2}
   if(moved){S.del(oldId);r.id=code;if(ePh===undefined&&full)S.put(code,full,th)}
   if(ePh===null)S.del(r.id);
   else if(ePh)S.put(r.id,ePh.f,ePh.t);
@@ -521,7 +530,7 @@ function renderN(hl){
     tb.appendChild(tr);
   }
   more(tb,"n",len);
-  $("ncnt").textContent="العدد: "+len;updBulk("n");updLocs();
+  $("ncnt").textContent="العدد: "+len;updBulk("n");updLocs();try{nmShow()}catch(e){}
 }
 function nCode(raw,manual){
   var code=splitScan(raw).code;
@@ -535,7 +544,10 @@ function nCode(raw,manual){
   var ph=manual?null:grab();
   if(ph)N.put(code,ph.f,ph.t);
   var nl=$("nloc").value.trim();lsSet("qr_nloc",nl);
-  N.rows.push({id:code,code:code,loc:nl,time:nowT(),date:today()});
+  var rw={id:code,code:code,loc:nl,time:nowT(),date:today()},c1=$("ncli").value.trim(),a1=$("nn1").value.trim(),a2=$("nn2").value.trim();
+  lsSet("qr_ncli",c1);lsSet("qr_nn1",a1);lsSet("qr_nn2",a2);
+  if(c1)rw.cli=c1;if(a1)rw.n1=a1;if(a2)rw.n2=a2;
+  N.rows.push(rw);
   N.save();beep(1100,.12);show(code+(nl?"  📍 "+nl:""),"ok");renderN();
 }
 function nManual(){if(!ready||!licOK)return;var i=$("nman"),v=i.value.trim();if(!v)return;nCode(v,true);i.value="";i.focus()}
@@ -791,6 +803,8 @@ async function buildX(app,img,ids){
   if(j)cols.push(["العدد",10]);
   var hasNote=j&&S.rows.some(function(r){return r.note&&(!set||set[r.id])});
   if(hasNote)cols.push(["ملاحظات",26]);
+  var hCli=!j&&S.rows.some(function(r){return r.cli&&(!set||set[r.id])}),hN1=!j&&S.rows.some(function(r){return r.n1&&(!set||set[r.id])}),hN2=!j&&S.rows.some(function(r){return r.n2&&(!set||set[r.id])});
+  if(hCli)cols.push(["العميل",18]);if(hN1)cols.push(["ملاحظة 1",24]);if(hN2)cols.push(["ملاحظة 2",24]);
   if(img)cols.push(["اسم الصورة",26]);
   cols.push(["الوقت",12],["التاريخ",14]);
   ws.columns=cols.map(function(c){return{header:c[0],width:c[1]}});
@@ -803,6 +817,7 @@ async function buildX(app,img,ids){
     if(hasLoc)v.push(r.loc||"");
     if(j)v.push(r.qty);
     if(hasNote)v.push(r.note||"");
+    if(hCli)v.push(r.cli||"");if(hN1)v.push(r.n1||"");if(hN2)v.push(r.n2||"");
     if(img)v.push(nm);
     v.push(r.time,r.date);
     var row=ws.addRow(v);row.alignment=al;n++;
@@ -874,7 +889,14 @@ async function buildX(app,img,ids){
   }
   return {xl:await wb.xlsx.writeBuffer(),files:files};
 }
-function download(blob,name){
+/* كل ملف بيتحفظ بيتسمى اسمه + رقم بيزيد 1 كل مرة (نفس الاسم: 1، 2، 3 ...) */
+function uniqName(name){
+  var m=/^(.*?)(\.[A-Za-z0-9]{2,5})?$/.exec(String(name)),base=m[1],ext=m[2]||"",k="qr_fn:"+base,n=0;
+  try{n=(parseInt(localStorage.getItem(k),10)||0)+1;localStorage.setItem(k,String(n))}catch(e){n=Date.now()%100000}
+  return base+" "+n+ext;
+}
+function download(blob,name,raw){
+  if(!raw)name=uniqName(name);
   var a=document.createElement("a");
   a.href=URL.createObjectURL(blob);a.download=name;
   document.body.appendChild(a);a.click();
@@ -1117,26 +1139,36 @@ $("mmOk").onclick=async function(){
   }catch(e){$("mmerr").textContent=netErr(e)}
 };
 /* إيميل النقل: كل عامل يسجّل إيميله ويوصله ملف النقل بتاعه */
-var nSkip=false,nAfter=false;
+var nSkip=false,nAfter=false,nmFetched=false;
+function nmKey(){return "qr_nem_"+(SES&&SES.username||"")}
+function nmShow(){
+  var v="";try{v=localStorage.getItem(nmKey())||""}catch(e){}
+  $("nmVal").textContent=v||"مش مسجّل";$("nmVal").style.color=v?"#16a34a":"#dc2626";
+  if(!nmFetched&&SES&&licOK&&ready){nmFetched=true;
+    api("sync_info").then(function(r){if(r&&r.ok){try{localStorage.setItem(nmKey(),r.nEmail||"")}catch(e){}nmShow()}}).catch(function(){nmFetched=false});
+  }
+}
 function nmOpen(thenSend){
   nAfter=!!thenSend;$("nmerr").textContent="";
+  $("nmSkip").style.display=nAfter?"":"none";$("ovnm").className="ov on";
   api("sync_info").then(function(r){
-    $("nmail").value=(r&&r.nEmail)||"";
+    $("nmail").value=(r&&r.nEmail)||"";if(r&&r.ok){try{localStorage.setItem(nmKey(),r.nEmail||"")}catch(e){}nmShow()}
     $("nmTxt").textContent=nAfter?"سجّل إيميلك وملف النقل (Excel) هيوصلك عليه كل ما تبعت.":"الإيميل اللي ملف النقل بتاعك بيوصله. سيبه فاضي لو عايز تمسحه.";
     $("nmSkip").style.display=nAfter?"":"none";
-    $("ovn").className="ov on";try{$("nmail").focus()}catch(e){}
-  }).catch(function(){$("ovn").className="ov on"});
+    $("ovnm").className="ov on";try{$("nmail").focus()}catch(e){}
+  }).catch(function(){$("ovnm").className="ov on"});
 }
+$("nmBtn2").onclick=function(){if(!SES||!licOK){show("سجّل دخول الأول","bad");return}nmOpen(false)};
 $("nmBtn").onclick=function(){if(!SES||!licOK){show("سجّل دخول الأول","bad");return}nmOpen(false)};
-$("nmCancel").onclick=function(){$("ovn").className="ov"};
-$("nmSkip").onclick=function(){$("ovn").className="ov";nSkip=true;doSync().then(function(){nSkip=false},function(){nSkip=false})};
+$("nmCancel").onclick=function(){$("ovnm").className="ov"};
+$("nmSkip").onclick=function(){$("ovnm").className="ov";nSkip=true;doSync().then(function(){nSkip=false},function(){nSkip=false})};
 $("nmOk").onclick=async function(){
   var em=$("nmail").value.trim().toLowerCase();
   if(em&&!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]{2,}$/.test(em)){$("nmerr").textContent="اكتب إيميل صحيح";return}
   if(!em&&nAfter){$("nmerr").textContent="اكتب إيميلك أو اختار «ابعت من غير إيميل»";return}
   $("nmerr").textContent="جاري الحفظ...";
   try{var r=await api("set_nemail",{email:em});if(!r)return;
-    if(r.ok){$("ovn").className="ov";show(em?"اتحفظ الإيميل ✅ - النقل هيوصلك على "+em:"اتمسح إيميل النقل","ok");if(nAfter)doSync()}
+    if(r.ok){try{localStorage.setItem(nmKey(),em)}catch(e){}nmShow();$("ovnm").className="ov";show(em?"اتحفظ الإيميل ✅ - النقل هيوصلك على "+em:"اتمسح إيميل النقل","ok");if(nAfter)doSync()}
     else $("nmerr").textContent=r.reason||GEN;
   }catch(e){$("nmerr").textContent=netErr(e)}
 };
@@ -1459,8 +1491,9 @@ $("uClose").onclick=function(){$("ovu").className="ov"};
 
 /* ================= أدوات: إعدادات / نسخة احتياطية / سحابة / تثبيت كتطبيق ================= */
 $("loc").value=lsGet("qr_loc")||"";
-$("nloc").value=lsGet("qr_nloc")||"";
+$("nloc").value=lsGet("qr_nloc")||"";$("ncli").value=lsGet("qr_ncli")||"";$("nn1").value=lsGet("qr_nn1")||"";$("nn2").value=lsGet("qr_nn2")||"";
 $("nloc").oninput=function(){lsSet("qr_nloc",$("nloc").value)};
+$("ncli").oninput=function(){lsSet("qr_ncli",$("ncli").value)};$("nn1").oninput=function(){lsSet("qr_nn1",$("nn1").value)};$("nn2").oninput=function(){lsSet("qr_nn2",$("nn2").value)};
 (function(){var pv=lsGet("qr_prefix");$("pfx").value=pv!==null?pv:"J,R"})();
 $("pfx").oninput=function(){lsSet("qr_prefix",$("pfx").value)};
 $("splitc").checked=lsGet("qr_split")!=="0";
@@ -1472,6 +1505,12 @@ function updLocs(){
   var m={},dl=$("locs"),rec=[];
   [J.rows,N.rows].forEach(function(rows){for(var i=rows.length-1;i>=0;i--){var l=rows[i].loc;if(l&&!m[l]){m[l]=1;rec.push(l)}}});
   dl.innerHTML="";Object.keys(m).forEach(function(k){var o=document.createElement("option");o.value=k;dl.appendChild(o)});
+  (function(){var cm={},cr=[],dc=$("clis"),bx=$("cchips");
+    for(var i=N.rows.length-1;i>=0;i--){var c=N.rows[i].cli;if(c&&!cm[c]){cm[c]=1;cr.push(c)}}
+    dc.innerHTML="";bx.innerHTML="";
+    cr.forEach(function(k){var o=document.createElement("option");o.value=k;dc.appendChild(o)});
+    cr.slice(0,6).forEach(function(l){var b=document.createElement("button");b.type="button";b.textContent=l;b.onclick=function(){$("ncli").value=l;lsSet("qr_ncli",l)};bx.appendChild(b)});
+  })();
   [["nchips","nloc","qr_nloc"],["jchips","loc","qr_loc"]].forEach(function(x){
     var box=$(x[0]);box.innerHTML="";
     rec.slice(0,6).forEach(function(l){var b=document.createElement("button");b.type="button";b.textContent=l;b.onclick=function(){$(x[1]).value=l;lsSet(x[2],l);if(x[1]==="loc")jBar()};box.appendChild(b)});
@@ -1482,8 +1521,32 @@ function codeCell(tr,r,chk){
   if(chk&&alnum(r.code).length>12){var w=document.createElement("small");w.className="loc";w.style.color="#dc2626";w.style.fontWeight="bold";w.textContent="⚠️ "+alnum(r.code).length+" خانة - راجع الرقم";td.appendChild(w)}
   if(r.loc){var s=document.createElement("small");s.className="loc";s.textContent=r.loc;td.appendChild(s)}
   if(r.note){var n2=document.createElement("small");n2.className="loc";n2.style.color="#b45309";n2.textContent="📝 "+r.note;td.appendChild(n2)}
+  if(r.cli){var s2=document.createElement("small");s2.className="loc";s2.style.color="#1d6fe0";s2.textContent="👤 "+r.cli;td.appendChild(s2)}
+  [r.n1,r.n2].forEach(function(t){if(t){var s3=document.createElement("small");s3.className="loc";s3.style.color="#b45309";s3.textContent="📝 "+t;td.appendChild(s3)}});
   return td;
 }
+/* تنزيل النقل على التلفون / مشاركته واتساب (النقل بس، مش الجرد) */
+async function nShare(){
+  if(!licOK||!ready){show("سجّل دخول الأول","bad");return}
+  if(!N.rows.length){show("مفيش بيانات نقل","bad");return}
+  try{
+    show("جاري تجهيز ملف النقل...","");
+    await lib("xl",function(){return window.ExcelJS});
+    var rows=N.rows,hC=rows.some(function(r){return r.cli}),hL=rows.some(function(r){return r.loc}),h1=rows.some(function(r){return r.n1}),h2=rows.some(function(r){return r.n2});
+    var wb=new ExcelJS.Workbook(),ws=wb.addWorksheet("نقل",{views:[{rightToLeft:true}]}),al={vertical:"middle",horizontal:"center"};
+    var cols=[["مسلسل",9],["الباركود",24]];if(hC)cols.push(["العميل",18]);if(hL)cols.push(["المكان",20]);if(h1)cols.push(["ملاحظة 1",24]);if(h2)cols.push(["ملاحظة 2",24]);cols.push(["الوقت",12],["التاريخ",14]);
+    ws.columns=cols.map(function(c){return{header:c[0],width:c[1]}});ws.getRow(1).font={bold:true};ws.getRow(1).alignment=al;
+    rows.forEach(function(r,i){var v=[i+1,String(r.code)];if(hC)v.push(r.cli||"");if(hL)v.push(r.loc||"");if(h1)v.push(r.n1||"");if(h2)v.push(r.n2||"");v.push(r.time,r.date);ws.addRow(v).alignment=al});
+    var buf=await wb.xlsx.writeBuffer(),nm="نقل "+((SES&&SES.name)||"")+" "+today()+".xlsx";nm=nm.replace(/[\\\/:*?"<>|]+/g," ").replace(/\s+/g," ").trim();
+    nm=uniqName(nm);
+    var f=new File([buf],nm,{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){
+      try{await navigator.share({files:[f],title:nm});show("تم - اختار واتساب من القايمة","ok");return}catch(e){if(e&&e.name==="AbortError"){show("اتلغى","");return}}
+    }
+    download(f,nm,true);show("اتنزّل الملف على التلفون: "+nm+" - ابعته من الواتس","ok");
+  }catch(e){show("مقدرتش أجهّز الملف - اتأكد من النت وجرّب تاني","bad")}
+}
+$("nWa").onclick=nShare;
 async function doBackup(){
   if(!licOK)return;
   try{
@@ -1547,7 +1610,7 @@ async function doSync(){
     }
     var sid=uid(),pl={token:SES.token,sid:sid,kind:kind};
     if(kind==="j")pl.j=rows.map(function(r){return{code:r.code,qty:r.qty,loc:r.loc||"",time:r.time,date:r.date,id:r.id,note:r.note||""}});
-    else pl.n=rows.map(function(r){return{code:r.code,loc:r.loc||"",time:r.time,date:r.date,id:r.id}});
+    else pl.n=rows.map(function(r){return{code:r.code,loc:r.loc||"",time:r.time,date:r.date,id:r.id,cli:r.cli||"",n1:r.n1||"",n2:r.n2||""}});
     await fetch(API,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(pl)});
     for(var k=0;k<6;k++){          // الرد مش مقروء (no-cors) فبنأكد من السيرفر
       await new Promise(function(res){setTimeout(res,k?1500:700)});
@@ -1600,7 +1663,7 @@ function sdPut(st,k,v){return sdTx(st,"readwrite",function(t){return t.objectSto
 function sdDel(st,k){return sdTx(st,"readwrite",function(t){return t.objectStore(st).delete(k)})}
 function sdAll(){return sdTx("s","readonly",function(t){return t.objectStore("s").getAll()}).then(function(a){return a||[]})}
 function sSt(k){return k==="j"?J:N}
-function sSigOf(k){var S=sSt(k),o=S.rows.length+"#";S.rows.forEach(function(r){o+=r.id+"|"+r.code+"|"+(r.qty===undefined?"":r.qty)+"|"+(r.loc||"")+"|"+(S.th[r.id]?1:0)+";"});return o}
+function sSigOf(k){var S=sSt(k),o=S.rows.length+"#";S.rows.forEach(function(r){o+=r.id+"|"+r.code+"|"+(r.qty===undefined?"":r.qty)+"|"+(r.loc||"")+"|"+(r.cli||"")+"|"+(r.n1||"")+"|"+(r.n2||"")+"|"+(S.th[r.id]?1:0)+";"});return o}
 function sTitle(x){return x.num?KN[x.kind]+" "+x.num+(x.title?" - "+x.title:""):(x.name||"جلسة")}
 function sDays(rows){var d={};rows.forEach(function(r){var k=r.date||"";d[k]=(d[k]||0)+1});return d}
 function stamp(t){var d=new Date(t);return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())+" "+p2(d.getHours())+":"+p2(d.getMinutes())}
