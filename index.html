@@ -230,10 +230,11 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
     <div class="row"><button id="bk">💾 نسخة احتياطية</button><button id="rs">♻️ استرجاع نسخة</button></div>
     <input type="file" id="rsf" accept=".zip,application/zip" hidden>
     <button class="p" id="sync" style="width:100%">☁️ إرسال البيانات للسحابة (Google Sheet)</button>
+    <button id="nmBtn" style="width:100%;margin-top:8px">📧 إيميل النقل بتاعي</button>
   </div>
 </details>
 
-<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 13.11</div></div>
+<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 13.12</div></div>
 
 <div class="ov" id="ov"><div class="box"><p id="ovt"></p><button class="p" id="go" style="width:100%">ابدأ</button></div></div>
 <div class="ov" id="ovn"><div class="box"><p>اكتب اسم الملف</p><input id="fname" autocomplete="off"><div class="row"><button class="p" id="fok">حفظ</button><button id="fcancel">إلغاء</button></div></div></div>
@@ -275,6 +276,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
   <button id="uClose" style="width:100%">إغلاق</button>
 </div></div>
 <div class="ov" id="ovm"><div class="box"><p>📧 سجّل إيميلك</p><div class="cnt" style="margin-bottom:10px">لازم تحط إيميل عشان جرد كل موظف يوصلك (ملف Excel باسم الموظف).</div><input id="mmail" type="email" inputmode="email" dir="ltr" placeholder="name@example.com" autocapitalize="off" spellcheck="false" autocomplete="email"><div class="eerr" id="mmerr"></div><div class="row"><button class="p" id="mmOk">حفظ</button><button id="mmLater">بعدين</button></div></div></div>
+<div class="ov" id="ovn"><div class="box"><p>📧 إيميل النقل</p><div class="cnt" style="margin-bottom:10px" id="nmTxt">سجّل إيميلك وملف النقل (Excel) هيوصلك عليه كل ما تبعت.</div><input id="nmail" type="email" inputmode="email" dir="ltr" placeholder="name@example.com" autocapitalize="off" spellcheck="false" autocomplete="email"><div class="eerr" id="nmerr"></div><div class="row"><button class="p" id="nmOk">حفظ</button><button id="nmSkip">ابعت من غير إيميل</button><button id="nmCancel">إلغاء</button></div></div></div>
 <div class="ov" id="pv"><div class="box"><div id="pvi"></div><button class="p" id="pvc">إغلاق</button></div></div>
 
 <script>
@@ -1114,6 +1116,30 @@ $("mmOk").onclick=async function(){
     if(r.ok){$("ovm").className="ov";show("اتحفظ الإيميل ✅ - جرد كل موظف هيوصلك على "+em,"ok")}else $("mmerr").textContent=r.reason||GEN;
   }catch(e){$("mmerr").textContent=netErr(e)}
 };
+/* إيميل النقل: كل عامل يسجّل إيميله ويوصله ملف النقل بتاعه */
+var nSkip=false,nAfter=false;
+function nmOpen(thenSend){
+  nAfter=!!thenSend;$("nmerr").textContent="";
+  api("sync_info").then(function(r){
+    $("nmail").value=(r&&r.nEmail)||"";
+    $("nmTxt").textContent=nAfter?"سجّل إيميلك وملف النقل (Excel) هيوصلك عليه كل ما تبعت.":"الإيميل اللي ملف النقل بتاعك بيوصله. سيبه فاضي لو عايز تمسحه.";
+    $("nmSkip").style.display=nAfter?"":"none";
+    $("ovn").className="ov on";try{$("nmail").focus()}catch(e){}
+  }).catch(function(){$("ovn").className="ov on"});
+}
+$("nmBtn").onclick=function(){if(!SES||!licOK){show("سجّل دخول الأول","bad");return}nmOpen(false)};
+$("nmCancel").onclick=function(){$("ovn").className="ov"};
+$("nmSkip").onclick=function(){$("ovn").className="ov";nSkip=true;doSync().then(function(){nSkip=false},function(){nSkip=false})};
+$("nmOk").onclick=async function(){
+  var em=$("nmail").value.trim().toLowerCase();
+  if(em&&!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]{2,}$/.test(em)){$("nmerr").textContent="اكتب إيميل صحيح";return}
+  if(!em&&nAfter){$("nmerr").textContent="اكتب إيميلك أو اختار «ابعت من غير إيميل»";return}
+  $("nmerr").textContent="جاري الحفظ...";
+  try{var r=await api("set_nemail",{email:em});if(!r)return;
+    if(r.ok){$("ovn").className="ov";show(em?"اتحفظ الإيميل ✅ - النقل هيوصلك على "+em:"اتمسح إيميل النقل","ok");if(nAfter)doSync()}
+    else $("nmerr").textContent=r.reason||GEN;
+  }catch(e){$("nmerr").textContent=netErr(e)}
+};
 function showAuth(msg,good){
   $("auth").style.display="flex";
   var lu=lsGet("jn_last_user");$("eu").value=lu||"";$("ep").value="";
@@ -1515,6 +1541,10 @@ async function doSync(){
       var r0=await api("sync_info");if(!r0)return;
       if(r0.ok&&!r0.mailSet){show(SES.role==="manager"?"سجّل إيميلك الأول: 👥 إدارة المستخدمين ← إيميل المدير":"المدير لازم يسجّل إيميله الأول (من 👥 إدارة المستخدمين) عشان الجرد يوصله","bad");return}
     }
+    if(kind==="n"&&!nSkip){          // النقل بيروح لإيميل العامل نفسه
+      var r1=await api("sync_info");if(!r1)return;
+      if(r1.ok&&!r1.nMailSet){nmOpen(true);return}
+    }
     var sid=uid(),pl={token:SES.token,sid:sid,kind:kind};
     if(kind==="j")pl.j=rows.map(function(r){return{code:r.code,qty:r.qty,loc:r.loc||"",time:r.time,date:r.date,id:r.id,note:r.note||""}});
     else pl.n=rows.map(function(r){return{code:r.code,loc:r.loc||"",time:r.time,date:r.date,id:r.id}});
@@ -1525,7 +1555,11 @@ async function doSync(){
       if(!r)return;
       if(r.ok&&r.info&&r.info.sid===sid){
         var i=r.info;
-        if(kind==="n"){show("تم إرسال النقل ☁️ ("+i.n+" صف)","ok");return}
+        if(kind==="n"){
+          if(i.nmail==="sent")show("تم إرسال النقل ✅ ("+i.n+" صف) - وصلك على الإيميل وفي الشيت","ok");
+          else if(i.nmail==="fail")show("النقل اتحفظ في الشيت، بس الإيميل فشل (راجع صلاحية الإيميل في السكربت)","bad");
+          else show("تم إرسال النقل ☁️ ("+i.n+" صف) - من غير إيميل","ok");
+          return}
         if(i.mail==="sent")show("تم إرسال الجرد ✅ ("+i.j+" صنف) - وصل للمدير بإيميل وفي الشيت","ok");
         else if(i.mail==="no_email")show("المدير لازم يسجّل إيميله الأول","bad");
         else show("الجرد اتحفظ في الشيت، بس الإيميل فشل (راجع صلاحية الإيميل في السكربت)","bad");
