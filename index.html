@@ -165,6 +165,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
     <p id="srv" style="font-size:10px;margin:6px 0 0;opacity:.55;direction:ltr"></p>
   </div>
 </div>
+<script>try{if(location.protocol==="http:"&&!/^(localhost|127\.|192\.168\.)/.test(location.hostname))location.replace("https:"+location.href.slice(5))}catch(e){}</script>
 <script>try{var __s=JSON.parse(localStorage.getItem("jn_session"));if(__s&&__s.token&&__s.okAt&&Date.now()-__s.okAt<7*864e5)document.getElementById("auth").style.display="none"}catch(e){}</script>
 
 <h1 id="ttl">📦 النقل (مسح الباركود)</h1>
@@ -263,7 +264,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
   </div>
 </details>
 
-<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 13.17</div></div>
+<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 13.19</div></div>
 
 <div class="ov" id="ov"><div class="box"><p id="ovt"></p><button class="p" id="go" style="width:100%">ابدأ</button></div></div>
 <div class="ov" id="ovn"><div class="box"><p>اكتب اسم الملف</p><input id="fname" autocomplete="off"><div class="row"><button class="p" id="fok">حفظ</button><button id="fcancel">إلغاء</button></div></div></div>
@@ -869,9 +870,12 @@ function setupTorch(){
   try{cap=(t&&t.getCapabilities)?t.getCapabilities():{}}catch(e){}
   torchOn=false;$("tor").style.display=cap.torch?"":"none";
 }
-async function openCam(deviceId){
+var curFace="environment";
+function darkFrame(v){try{var c=document.createElement("canvas");c.width=16;c.height=16;var x=c.getContext("2d");x.drawImage(v,0,0,16,16);var d=x.getImageData(0,0,16,16).data,s=0;for(var i=0;i<d.length;i+=4)s+=d[i]+d[i+1]+d[i+2];return s/(256*3)<7}catch(e){return false}}
+async function openCam(deviceId,face){
   stopStream();
-  var tries=deviceId?[{video:{deviceId:{exact:deviceId}}}]:[{video:{facingMode:{ideal:"environment"}}},{video:true}];
+  var tries=deviceId?[{video:{deviceId:{exact:deviceId}}}]:face?[{video:{facingMode:{exact:face}}},{video:{facingMode:face}}]:[{video:{facingMode:{ideal:"environment"}}},{video:true}];
+  if(face)curFace=face;
   var st=null,lastE=null;
   for(var i=0;i<tries.length&&!st;i++){
     try{st=await navigator.mediaDevices.getUserMedia(tries[i])}catch(e){lastE=e;if(e&&e.name==="NotAllowedError")break}
@@ -888,7 +892,9 @@ async function openCam(deviceId){
   }catch(e){}
   setupTorch();
   var ok=await waitFrames(v);
+  if(ok){await new Promise(function(r){setTimeout(r,700)})}
   if(!ok)show("الكاميرا فتحت بس مفيش صورة. اضغط 🔄 لتبديل الكاميرا.","bad");
+  else if(darkFrame(v))show("الصورة سودا ⚫ — اتأكد إن العدسة مش مغطاية بصباعك أو الجراب، أو اضغط 🔄 لتبديل الكاميرا.","bad");
   else show(DEF+(devs.length>1?" (لو الصورة سودا اضغط 🔄)":""),"");
 }
 var FMT={"":["code_128","code_39","code_93","ean_13","ean_8","itf","codabar","upc_a","upc_e","qr_code","data_matrix"],code_128:["code_128"],code_39:["code_39"],ean:["ean_13","ean_8","upc_a","upc_e"],qr:["qr_code"]};
@@ -901,7 +907,7 @@ async function startCam(){
   if(started||!licOK)return;started=true;
   show("جاري فتح الكاميرا…","");
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
-    show("المتصفح مش بيدعم الكاميرا هنا. افتح الرابط من Chrome بـ https.","bad");started=false;return;
+    show("الكاميرا مقفولة لأن التطبيق مفتوح من عنوان مش آمن ("+(location.protocol==="file:"?"ملف على التليفون":location.protocol+"//"+location.host)+"). افتح https://jn.meshelnopy.com من Chrome مباشرة.","bad");started=false;return;
   }
   try{
     if("BarcodeDetector" in window){
@@ -927,7 +933,11 @@ async function startCam(){
   }catch(e){show(camErr(e),"bad");started=false}
 }
 $("swc").onclick=async function(){
-  if(!curStream||devs.length<2){show("مفيش كاميرا تانية للتبديل","bad");return}
+  if(!curStream){show("الكاميرا مش شغالة — اضغط 📷 إعادة فتح","bad");return}
+  if(devs.length<2){
+    try{await openCam(null,curFace==="environment"?"user":"environment")}catch(e){show("مفيش كاميرا تانية للتبديل","bad");try{await openCam()}catch(e2){}}
+    return;
+  }
   devIdx=(devIdx+1)%devs.length;
   try{await openCam(devs[devIdx].deviceId)}catch(e){show(camErr(e),"bad")}
 };
