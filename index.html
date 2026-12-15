@@ -208,7 +208,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
     </div>
   </div>
   <div class="cnt" id="ncnt"></div>
-  <div class="bulk" id="nbk" hidden><span id="nbn"></span><button class="be" data-a="n">✏️ تعديل</button><button class="bl" data-a="n">📍 مكان</button><button class="bs mgr" data-a="n" hidden>💾 حفظ</button><button class="d bd" data-a="n">🗑 حذف</button><button class="bc" data-a="n">✕</button></div>
+  <div class="bulk" id="nbk" hidden><span id="nbn"></span><button class="be" data-a="n">✏️ تعديل</button><button class="bl" data-a="n">📍 مكان</button><button class="bfr" data-a="n">🔁 استبدال</button><button class="bfu" data-a="n" hidden>↩ تراجع</button><button class="bs mgr" data-a="n" hidden>💾 حفظ</button><button class="d bd" data-a="n">🗑 حذف</button><button class="bc" data-a="n">✕</button></div>
   <div class="list"><table><thead><tr><th><input type="checkbox" class="all" data-a="n"></th><th>مسلسل</th><th>الصورة</th><th>الباركود</th><th>الوقت</th><th>التاريخ</th><th></th></tr></thead><tbody id="ntb"></tbody></table></div>
   <div class="row mgr" hidden><button class="p ex" data-a="n" data-m="xlsx0">📊 تصدير Excel بدون صور (سريع)</button></div>
   <div class="row mgr" hidden><button class="ex" data-a="n" data-m="zip">ZIP (إكسل + صور)</button><button class="ex" data-a="n" data-m="xlsx">Excel بالصور</button></div>
@@ -237,7 +237,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
   </div>
   <div class="cnt" id="jcnt"></div>
   <input id="jsearch" placeholder="🔎 ابحث برقم القطعة أو المكان..." autocomplete="off" style="margin-bottom:8px">
-  <div class="bulk" id="jbk" hidden><span id="jbn"></span><button class="be" data-a="j">✏️ تعديل</button><button class="bl" data-a="j">📍 مكان</button><button class="bs mgr" data-a="j" hidden>💾 حفظ</button><button class="d bd" data-a="j">🗑 حذف</button><button class="bc" data-a="j">✕</button></div>
+  <div class="bulk" id="jbk" hidden><span id="jbn"></span><button class="be" data-a="j">✏️ تعديل</button><button class="bl" data-a="j">📍 مكان</button><button class="bfr" data-a="j">🔁 استبدال</button><button class="bfu" data-a="j" hidden>↩ تراجع</button><button class="bs mgr" data-a="j" hidden>💾 حفظ</button><button class="d bd" data-a="j">🗑 حذف</button><button class="bc" data-a="j">✕</button></div>
   <div class="list"><table><thead><tr><th><input type="checkbox" class="all" data-a="j"></th><th>#</th><th>الصورة</th><th>الباركود</th><th>العدد</th><th>الوقت</th><th></th></tr></thead><tbody id="jtb"></tbody></table></div>
   <div class="row mgr" hidden><button class="p ex" data-a="j" data-m="xlsx0">📊 تصدير Excel بدون صور (سريع)</button></div>
   <div class="row mgr" hidden><button class="ex" data-a="j" data-m="zip">ZIP (إكسل + صور)</button><button class="ex" data-a="j" data-m="xlsx">Excel بالصور</button></div>
@@ -264,7 +264,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
   </div>
 </details>
 
-<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 13.19</div></div>
+<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 13.20</div></div>
 
 <div class="ov" id="ov"><div class="box"><p id="ovt"></p><button class="p" id="go" style="width:100%">ابدأ</button></div></div>
 <div class="ov" id="ovn"><div class="box"><p>اكتب اسم الملف</p><input id="fname" autocomplete="off"><div class="row"><button class="p" id="fok">حفظ</button><button id="fcancel">إلغاء</button></div></div></div>
@@ -1197,6 +1197,36 @@ eachQ(".bl",function(b){b.onclick=function(){
   if(v===null)return;v=v.trim();
   S.rows.forEach(function(r){if(sel[a][r.id])r.loc=v});
   S.save();refresh(a);show("اتغيّر المكان لـ "+n+" سطر"+(v?" ← "+v:""),"ok");
+}});
+var frUndo={n:null,j:null};
+eachQ(".bfr",function(b){b.onclick=function(){
+  var a=b.getAttribute("data-a"),S=a==="n"?N:J,n=selCount(a);if(!n||!licOK)return;
+  var fld=prompt("بحث واستبدال في "+n+" سطر — في إيه؟\n1 = المكان\n2 = الباركود"+(a==="n"?"\n3 = العميل":""),"1");if(fld===null)return;
+  var key={"1":"loc","2":"code","3":"cli"}[String(fld).trim()];
+  if(!key||(key==="cli"&&a!=="n")){show("اختيار غلط","bad");return}
+  var f=prompt("دوّر على:","");if(!f)return;f=f.trim();if(!f)return;
+  var rp=prompt("استبدله بـ (سيبه فاضي لو عايز تمسحه):","");if(rp===null)return;rp=rp.trim();
+  if(key==="code"){f=f.toUpperCase();rp=rp.toUpperCase()}
+  var re=new RegExp(f.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),"gi"),hit=[],taken={};
+  S.rows.forEach(function(r){taken[r.code]=1});
+  S.rows.forEach(function(r){
+    if(!sel[a][r.id])return;var v=String(r[key]||"");re.lastIndex=0;if(!re.test(v))return;
+    re.lastIndex=0;var nv=v.replace(re,function(){return rp});
+    if(key==="code"&&(nv!==r.code)&&taken[nv])return;
+    hit.push({r:r,old:v,nv:nv});if(key==="code"){taken[nv]=1}
+  });
+  if(!hit.length){show("مفيش حاجة فيها «"+f+"» في المحدد (أو الباركود الجديد مكرر)","bad");return}
+  if(!confirm("هستبدل «"+f+"» بـ «"+rp+"» في "+hit.length+" سطر\nمثال: "+hit[0].old+"  ←  "+hit[0].nv+"\nتكمّل؟"))return;
+  frUndo[a]={key:key,list:hit.map(function(h){return{id:h.r.id,v:h.old}})};
+  hit.forEach(function(h){if(h.nv)h.r[key]=h.nv;else if(key==="code")h.r[key]=h.old;else delete h.r[key];if(key==="loc"&&!h.nv)h.r.loc=""});
+  S.save();refresh(a);document.querySelector('.bfu[data-a="'+a+'"]').hidden=false;
+  show("✅ اتبدّل في "+hit.length+" سطر","ok");
+}});
+eachQ(".bfu",function(b){b.onclick=function(){
+  var a=b.getAttribute("data-a"),S=a==="n"?N:J,u=frUndo[a];if(!u)return;
+  var m={};u.list.forEach(function(x){m[x.id]=x.v});
+  S.rows.forEach(function(r){if(m[r.id]!==undefined){if(u.key==="cli"&&!m[r.id])delete r.cli;else r[u.key]=m[r.id]}});
+  frUndo[a]=null;b.hidden=true;S.save();refresh(a);show("↩ اتراجع","ok");
 }});
 eachQ(".bs",function(b){b.onclick=function(){
   var a=b.getAttribute("data-a");if(!licOK||!selCount(a))return;if(!canExp()){show("التصدير للمدير فقط","bad");return}
