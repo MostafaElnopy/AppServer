@@ -264,7 +264,7 @@ select{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid 
   </div>
 </details>
 
-<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 13.20</div></div>
+<div class="credit"><div>تصميم <b>ME</b></div><div class="en">Designed by <b>ME</b></div><div style="margin-top:6px;font-size:11px;opacity:.6">إصدار 13.22</div></div>
 
 <div class="ov" id="ov"><div class="box"><p id="ovt"></p><button class="p" id="go" style="width:100%">ابدأ</button></div></div>
 <div class="ov" id="ovn"><div class="box"><p>اكتب اسم الملف</p><input id="fname" autocomplete="off"><div class="row"><button class="p" id="fok">حفظ</button><button id="fcancel">إلغاء</button></div></div></div>
@@ -874,7 +874,7 @@ var curFace="environment";
 function darkFrame(v){try{var c=document.createElement("canvas");c.width=16;c.height=16;var x=c.getContext("2d");x.drawImage(v,0,0,16,16);var d=x.getImageData(0,0,16,16).data,s=0;for(var i=0;i<d.length;i+=4)s+=d[i]+d[i+1]+d[i+2];return s/(256*3)<7}catch(e){return false}}
 async function openCam(deviceId,face){
   stopStream();
-  var tries=deviceId?[{video:{deviceId:{exact:deviceId}}}]:face?[{video:{facingMode:{exact:face}}},{video:{facingMode:face}}]:[{video:{facingMode:{ideal:"environment"}}},{video:true}];
+  var tries=deviceId?[{video:{deviceId:{exact:deviceId}}}]:face?[{video:{facingMode:{exact:face}}},{video:{facingMode:face}}]:[{video:{facingMode:{exact:"environment"}}},{video:{facingMode:{ideal:"environment"}}},{video:true}];
   if(face)curFace=face;
   var st=null,lastE=null;
   for(var i=0;i<tries.length&&!st;i++){
@@ -1457,6 +1457,16 @@ async function bgCheck(){
   }catch(e){}
 }
 setInterval(function(){if(licOK)bgCheck()},RECHECK_MS);
+/* رسائل من تويوتا (النقل جوه iframe): اقفل الكاميرا لما التبويب يتخفى وافتحها لما يظهر */
+window.addEventListener("message",function(e){
+  try{
+    if(e.source!==window.parent||window.parent===window)return;
+    var o=e.origin||"";if(!/^https:\/\/([a-z0-9-]+\.)?meshelnopy\.com$/.test(o)&&!/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o))return;
+    var d=e.data||{};
+    if(d.jn==="hidden"){stopStream();started=false;}
+    else if(d.jn==="shown"&&licOK){stopStream();started=false;var v=$("v");if(v&&v.offsetParent!==null)startCam();}
+  }catch(x){}
+});
 document.addEventListener("visibilitychange",function(){
   if(document.hidden||!licOK)return;
   if(expiredOf(SES))logout(true,"الاشتراك انتهى - "+GEN);
